@@ -1,7 +1,7 @@
 """Download clients: how Sonarr and Radarr are set up to use them, and the clients' own settings.
 
 Sonarr and Radarr's download client list needs nothing extra. The clients'
-own settings (qBittorrent, Transmission, Deluge) need their connection in
+own settings (qBittorrent, Transmission, Deluge, SABnzbd, NZBGet) need their connection in
 Settings, and the Unraid settings let Setuparr check their folders too.
 """
 
@@ -13,6 +13,9 @@ TRASH_QBITTORRENT = "https://trash-guides.info/Downloaders/qBittorrent/Basic-Set
 TRASH_PATHS = "https://trash-guides.info/File-and-Folder-Structure/How-to-set-up/Unraid/"
 TRASH_DOWNLOADERS = "https://trash-guides.info/Downloaders/"
 TRASH_DELUGE_LABELS = "https://trash-guides.info/Downloaders/Deluge/Using-Labels/"
+TRASH_SABNZBD = "https://trash-guides.info/Downloaders/SABnzbd/Basic-Setup/"
+TRASH_NZBGET = "https://trash-guides.info/Downloaders/NZBGet/Basic-Setup/"
+USENET = {"sabnzbd": ("SABnzbd", TRASH_SABNZBD), "nzbget": ("NZBGet", TRASH_NZBGET)}
 CATEGORY_FIELD = {"sonarr": "tvCategory", "radarr": "movieCategory", "lidarr": "musicCategory"}
 CATEGORY_EXAMPLE = {"sonarr": "tv-sonarr", "radarr": "radarr", "lidarr": "lidarr"}
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1", "0.0.0.0"}
@@ -67,6 +70,25 @@ def check_arr(service, label, d, clients=None):
             steps=[f"In {label}, open each download client below and set a category, e.g. "
                    f"{CATEGORY_EXAMPLE[service]}."],
             items=[c["name"] for c in uncategorised], link=TRASH_DOWNLOADERS))
+
+    # SABnzbd and NZBGet don't make a category Sonarr or Radarr asks for: downloads go to their default folder
+    for client_key, (name, link) in USENET.items():
+        known = {c.lower() for c in ((clients.get(client_key) or {}).get("settings") or {}).get("categories") or {}}
+        if client_key not in clients:
+            continue
+        unknown = [f"{c['name']}: {field(c, CATEGORY_FIELD[service])}" for c in active
+                   if str(c.get("implementation", "")).lower() == client_key
+                   and str(field(c, CATEGORY_FIELD[service]) or "").strip()
+                   and str(field(c, CATEGORY_FIELD[service])).strip().lower() not in known]
+        if unknown:
+            findings.append(finding(
+                f"usenet-category|{client_key}", AREA, WARNING, label,
+                f"{label} sends downloads to a category {name} doesn't have",
+                f"{name} doesn't create categories it's sent, so these downloads go to its default folder and get "
+                f"its default settings, mixed in with everything else.",
+                steps=[f"In {name}, add the category below (in {'Config > Categories' if client_key == 'sabnzbd' else 'Settings > Categories'}), "
+                       f"or set {label}'s download client to one {name} has."],
+                items=unknown, link=link))
 
     deluge = clients.get("deluge")
     if deluge and deluge["settings"].get("labels") is False:
@@ -203,7 +225,8 @@ def check_client(service, label, s, snapshot=None):
         if s.get("incomplete_path"):
             folders.append(("Unfinished downloads", s["incomplete_path"]))
         folders += [(f"Category {name}", path) for name, path in sorted(s["categories"].items()) if path]
-        lost = [(what, path) for what, path in folders if path and not mapping_for(container, path)]
+        # A folder SABnzbd gives relative to its own config folder can't be placed, so it isn't counted
+        lost = [(what, path) for what, path in folders if path and path.startswith("/") and not mapping_for(container, path)]
         if lost:
             findings.append(finding(
                 "inside-container", AREA, PROBLEM, label,
@@ -212,7 +235,8 @@ def check_client(service, label, s, snapshot=None):
                 "inside the container. They fill up Docker's disk image, Sonarr and Radarr can't see them, and they're "
                 "lost when the container is updated.",
                 steps=[f"Map /mnt/user/data to /data in {container['name']}.",
-                       f"In {label}, save downloads to /data/torrents, with a folder per category under it."],
+                       f"In {label}, save downloads to /data/{'usenet' if service in USENET else 'torrents'}, with a "
+                       "folder per category under it."],
                 items=[f"{what}: {path}" for what, path in lost], link=TRASH_PATHS))
 
         save, unfinished = mapping_for(container, s["save_path"]), s.get("incomplete_path")
@@ -247,6 +271,20 @@ def check_client(service, label, s, snapshot=None):
         unraid.sent(snapshot, findings)
 
     findings += check_seeding(label, s.get("seeding"))
+    if s.get("sorting"):
+        findings.append(finding(
+            "sorting", AREA, WARNING, label, f"{label} renames and moves finished downloads",
+            f"Sorting is on, so {label} renames finished downloads and moves them into folders of its own. Sonarr and "
+            f"Radarr then can't find them where {label} said they'd be, and imports fail. Leave renaming and sorting "
+            "to Sonarr and Radarr.",
+            steps=[f"In {label}, go to Config > Sorting and turn off each sorter below."],
+            items=s["sorting"], link=TRASH_SABNZBD))
+    if s.get("unpack") is False:
+        findings.append(finding(
+            "unpack-off", AREA, WARNING, label, f"{label} doesn't extract finished downloads",
+            f"Unpack is off, so most downloads stay as RAR archives, which Sonarr and Radarr can't import.",
+            steps=[f"In {label}, go to Settings > Unpack and set Unpack to yes."],
+            link=TRASH_NZBGET))
     if s.get("automatic") is False and s["categories"]:
         findings.append(finding(
             "manual-mode", AREA, TIP, label,

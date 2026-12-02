@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.11.0
+
+- **SABnzbd and NZBGet:** connect them under Settings. Their folders get the same checks as the torrent clients
+  (downloads saved inside the container, unfinished downloads on another mapping or share), plus Sonarr or Radarr
+  sending downloads to a category the client doesn't have, SABnzbd's sorting renaming and moving finished downloads,
+  and NZBGet's Unpack turned off.
+- **Recyclarr, Configarr and Notifiarr:** when one runs on your server, the TRaSH guide findings point you to its
+  settings and have no Fix it button, since a change made here would be undone at its next sync. The Profiles page
+  says so too.
+- **Analyse video files** turned off in Sonarr or Radarr, and **Unmonitor deleted** episodes or films turned on.
+
 ## 0.10.0
 
 - **Your limits:** new sliders on the Sonarr and Radarr tabs in **Settings** for the highest resolution and the largest

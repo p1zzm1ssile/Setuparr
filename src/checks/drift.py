@@ -24,15 +24,33 @@ SIZE_FIELDS = (("min", "minSize", "Minimum"), ("preferred", "preferredSize", "Pr
 SERVERS = (("plex", "Plex"), ("jellyfin", "Jellyfin"), ("emby", "Emby"))
 
 
-def check(service, label, d, guide, servers=(), cap=None):
+SYNC_DOCS = {"Recyclarr": "https://recyclarr.dev/wiki/", "Configarr": "https://configarr.de/docs/intro",
+             "Notifiarr": "https://notifiarr.wiki/pages/integrations/trash/"}
+
+
+def check(service, label, d, guide, servers=(), cap=None, syncer=None):
     """d holds what fetch_arr reads. servers: the media servers connected to Setuparr, to suggest a naming scheme.
-    cap: the largest quality size (MB per minute) the user's size limit allows, if they set one."""
+    cap: the largest quality size (MB per minute) the user's size limit allows, if they set one. syncer: the TRaSH
+    sync tool on the server (Recyclarr, Configarr or Notifiarr), whose next sync would undo a change made here."""
     if service not in LINKS or not guide:
         return []
     following = trash_profiles_in_use(d, guide)
-    return (check_profiles(service, label, d, guide)
-            + (check_sizes(service, label, d.get("definitions"), guide, cap) if following else [])
-            + check_naming(service, label, d.get("naming"), guide, servers))
+    findings = (check_profiles(service, label, d, guide)
+                + (check_sizes(service, label, d.get("definitions"), guide, cap) if following else [])
+                + check_naming(service, label, d.get("naming"), guide, servers))
+    return [hand_to(syncer, label, f) for f in findings] if syncer else findings
+
+
+def hand_to(syncer, label, f):
+    """With a sync tool running, the change belongs in its settings: a Fix it here would be undone at its next sync,
+    and the next check would offer it again."""
+    return {**f, "fix": None,
+            "detail": f"{f['detail']} {syncer} runs on your server, so {label}'s TRaSH settings are its job: what's "
+                      f"listed here is what its settings leave out or set differently.",
+            "steps": [f"Change {syncer}'s settings to cover what's listed (or remove it from them if it's on purpose), "
+                      f"then run a sync. Changing it in {label} or here would be undone at {syncer}'s next sync.",
+                      f"If {syncer} doesn't manage {label}, dismiss this."],
+            "link": SYNC_DOCS[syncer]}
 
 
 def _by_name(guide):

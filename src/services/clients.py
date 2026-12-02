@@ -1,4 +1,4 @@
-"""Talking to qBittorrent, Transmission and Deluge.
+"""Talking to qBittorrent, Transmission, Deluge, SABnzbd and NZBGet.
 
 Setuparr only reads their settings. Each client's settings() returns the same
 shape, so the checks don't need to know which client it is:
@@ -10,7 +10,14 @@ shape, so the checks don't need to know which client it is:
      "labels": whether categories can be used at all (Deluge's Label plugin), or None,
      "preallocate": whether disk space is reserved for every download up front (qBittorrent), or None,
      "no_login_networks": networks let in without a password (qBittorrent)}
+
+SABnzbd and NZBGet add:
+
+    {"sorting": names of sorters that rename and move finished downloads (SABnzbd),
+     "unpack": whether finished downloads are extracted (NZBGet), or None}
 """
+
+import posixpath
 
 import itertools
 
@@ -206,4 +213,117 @@ class Deluge(Client):
         }
 
 
-CLIENTS = {"qbittorrent": QBittorrent, "transmission": Transmission, "deluge": Deluge}
+def _absolute(path, base):
+    """A client folder as a full path: a relative one is under base, or None if base isn't known either."""
+    path = str(path or "").strip()
+    if not path:
+        return ""
+    if path.startswith("/"):
+        return posixpath.normpath(path)
+    return posixpath.normpath(posixpath.join(base, path)) if str(base or "").startswith("/") else None
+
+
+class SABnzbd(Client):
+    """SABnzbd's API, with its API key (Config > General > Security)."""
+
+    def api(self, mode, **params):
+        response = self.send("GET", self.url.removesuffix("/") + "/api",
+                             params={"mode": mode, "output": "json", "apikey": self.password, **params})
+        if response.status_code in (401, 403):
+            raise ServiceError(f"{self.label} turned down the API key")
+        if not response.ok:
+            raise ServiceError(f"{self.label} answered {response.status_code} for {mode}")
+        data = self.json(response, f"for {mode}")
+        if isinstance(data, dict) and data.get("status") is False:
+            error = str(data.get("error") or "")
+            raise ServiceError(f"{self.label} turned down the API key" if "key" in error.lower()
+                               else f"{self.label} answered {mode} with: {error}")
+        return data
+
+    def version(self):
+        return str(self.api("version").get("version", ""))
+
+    def settings(self):
+        c = self.api("get_config").get("config") or {}
+        misc = c.get("misc") or {}
+        complete = _absolute(misc.get("complete_dir"), "") or ""
+        incomplete = _absolute(misc.get("download_dir"), "")
+        categories = {}
+        for cat in c.get("categories") or []:
+            name = cat.get("name")
+            if name and name != "*":
+                # A category's folder is under the completed folder unless it's a full path
+                categories[name] = _absolute(cat.get("dir"), complete) or ""
+        # SABnzbd 4 has a list of sorters; older versions a switch for each kind
+        sorting = [x.get("name") or "?" for x in c.get("sorters") or [] if str(x.get("is_active")) in ("1", "True", "true")]
+        sorting += [kind for kind, key in (("TV", "enable_tv_sorting"), ("Movies", "enable_movie_sorting"),
+                                           ("Date", "enable_date_sorting")) if str(misc.get(key)) == "1"]
+        return {
+            "save_path": complete,
+            "incomplete_path": incomplete or None,
+            "categories": categories,
+            "automatic": None,
+            "labels": None,
+            "preallocate": None,
+            "seeding": None,
+            "no_login_networks": [],
+            "sorting": sorting,
+            "unpack": None,
+        }
+
+
+class NZBGet(Client):
+    """NZBGet's JSON-RPC, with its control username and password (Settings > Security)."""
+
+    def rpc(self, method):
+        response = self.send("POST", self.url.removesuffix("/").removesuffix("/jsonrpc") + "/jsonrpc",
+                             json={"method": method, "params": []}, auth=(self.username, self.password))
+        if response.status_code == 401:
+            raise self.turned_down()
+        if not response.ok:
+            raise ServiceError(f"{self.label} answered {response.status_code} for {method}")
+        data = self.json(response, f"for {method}")
+        if data.get("error"):
+            raise ServiceError(f"{self.label} answered {method} with: {(data['error'] or {}).get('message', data['error'])}")
+        return data.get("result")
+
+    def version(self):
+        return str(self.rpc("version") or "")
+
+    def settings(self):
+        options = {o.get("Name"): o.get("Value") for o in self.rpc("config") or [] if isinstance(o, dict)}
+
+        def folder(name):
+            value = str(options.get(name) or "")
+            for key, found in options.items():  # NZBGet writes ${MainDir} and the like inside other folders
+                if isinstance(found, str) and "${" + str(key) + "}" in value:
+                    value = value.replace("${" + key + "}", found)
+            return _absolute(value, "") or ""
+
+        dest = folder("DestDir")
+        append = str(options.get("AppendCategoryDir", "yes")).lower() == "yes"
+        categories = {}
+        for i in range(1, 100):
+            name = options.get(f"Category{i}.Name")
+            if name is None:
+                break
+            if name:
+                own = folder(f"Category{i}.DestDir")
+                categories[name] = own or (posixpath.join(dest, name) if append and dest else "")
+        inter = folder("InterDir")
+        return {
+            "save_path": dest,
+            "incomplete_path": inter if inter and inter != dest else None,
+            "categories": categories,
+            "automatic": None,
+            "labels": None,
+            "preallocate": None,
+            "seeding": None,
+            "no_login_networks": [],
+            "sorting": [],
+            "unpack": str(options.get("Unpack", "yes")).lower() == "yes",
+        }
+
+
+CLIENTS = {"qbittorrent": QBittorrent, "transmission": Transmission, "deluge": Deluge, "sabnzbd": SABnzbd,
+           "nzbget": NZBGet}

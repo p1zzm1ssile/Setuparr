@@ -604,6 +604,25 @@ def role(container):
     return None, None
 
 
+# Containers that keep Sonarr and Radarr's profiles, custom formats, quality sizes and naming in line with TRaSH
+SYNC_TOOLS = (("recyclarr", "Recyclarr"), ("configarr", "Configarr"), ("notifiarr", "Notifiarr"))
+
+
+def sync_tool(snapshot):
+    """The name of the TRaSH sync tool running on this server (Recyclarr, Configarr or Notifiarr), or None."""
+    if not snapshot:
+        return None
+    ignored = set(snapshot.get("ignored", []))
+    for c in snapshot.get("containers") or []:
+        if c["name"] in ignored:
+            continue
+        image = c["image"].lower().split("@")[0].rsplit("/", 1)[-1].split(":")[0]
+        for key, name in SYNC_TOOLS:
+            if key in f"{image} {c['name'].lower()}":
+                return name
+    return None
+
+
 def clean(path):
     path = posixpath.normpath(path.strip())
     return "/" if path == "/" else path.rstrip("/")

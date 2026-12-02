@@ -27,6 +27,7 @@ def check(service, label, d, snapshot=None):
     """d holds what fetch_arr reads: profiles, formats, items, and health, host and media when they could be read."""
     return (check_health(label, d.get("health")) + check_security(label, d.get("host"))
             + check_permissions(label, d.get("media")) + check_recycle_bin(label, d.get("media"))
+            + check_media_info(service, label, d.get("media")) + check_unmonitor_deleted(service, label, d.get("media"))
             + check_profiles(service, label, d) + check_unused_profiles(service, label, d)
             + check_availability(service, d.get("items")) + check_backups(label, d.get("host"), snapshot))
 
@@ -86,6 +87,40 @@ def check_permissions(label, media):
                "Permissions.",
                "Keep PUID 99, PGID 100 and UMASK 002 in the container instead."],
         link=TRASH_PERMISSIONS)]
+
+
+UNMONITOR = {"sonarr": ("autoUnmonitorPreviouslyDownloadedEpisodes", "Unmonitor Deleted Episodes", "episode"),
+             "radarr": ("autoUnmonitorPreviouslyDownloadedMovies", "Unmonitor Deleted Movies", "film")}
+
+
+def check_media_info(service, label, media):
+    """Analyse video files off: Sonarr and Radarr guess quality, HDR and codecs from the release name alone."""
+    if service not in UNMONITOR or not media or media.get("enableMediaInfo") is not False:
+        return []
+    return [finding(
+        "media-info", AREA, WARNING, label, f"{label} doesn't look inside your files",
+        f"Analyse video files is off, so {label} never reads a file's real resolution, HDR format, codecs or audio. It "
+        "goes by the release name alone, which can be wrong, so files get the wrong quality, upgrades are missed, and "
+        "the MediaInfo parts of the TRaSH naming scheme stay empty.",
+        steps=[f"In {label}, go to Settings > Media Management (Show Advanced) > File Management and turn on Analyse "
+               "video files.",
+               f"Then run Rescan on your library (Series or Movies > Update all) so existing files are read."],
+        link=SERVARR_MEDIA[service])]
+
+
+def check_unmonitor_deleted(service, label, media):
+    """Unmonitor deleted on: a file lost to a failed disk, or deleted by mistake, is never fetched again."""
+    key, setting, one = UNMONITOR.get(service, (None, None, None))
+    if not key or not media or not media.get(key):
+        return []
+    return [finding(
+        "unmonitor-deleted", AREA, TIP, label, f"{label} gives up on {one}s that go missing",
+        f"{setting} is on, so when a {one}'s file disappears from disk, {label} unmonitors it and never looks for it "
+        "again. That's handy if you delete what you've watched, but after a failed disk, a broken mapping or a "
+        f"mistake, everything lost quietly stays lost.",
+        steps=[f"If you don't delete {one}s on purpose to stop them coming back, go to Settings > Media Management "
+               f"(Show Advanced) > File Management in {label} and turn off {setting}."],
+        link=SERVARR_MEDIA[service])]
 
 
 def check_recycle_bin(label, media):

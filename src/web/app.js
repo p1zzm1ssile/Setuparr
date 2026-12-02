@@ -916,6 +916,7 @@ async function showProfiles(app) {
     el("p", { class: "muted", text: `Add a TRaSH guide quality profile, with its custom formats and scores, to ${label} in one go. Press Preview to see exactly what changes first. Nothing is deleted, and each import can be undone under Recent fixes on the Dashboard. The guides are downloaded from GitHub once a day; nothing about your setup is sent.` }),
     el("div", { class: "chips" }, Object.entries(PROFILE_APPS).map(([key, name]) =>
       el("a", { class: `button${key === app ? " primary" : ""}`, href: `#/profiles/${key}`, text: name }))),
+    ...(d.syncer ? [el("div", { class: "notice warn" }, `${d.syncer} runs on your server. If it manages ${label}'s profiles, add profiles in ${d.syncer}'s settings instead, so the two don't undo each other's changes at every sync.`)] : []),
     ...(d.connected ? [] : [el("div", { class: "notice bad" }, `${label} isn't connected yet. `, el("a", { href: `#/settings/${app}`, text: `Connect ${label} in Settings` }), " to import profiles.")]),
     ...d.groups.flatMap((g) => [el("h2", { text: g.name, style: "margin: 1.5rem 0 0.75rem" }), ...g.profiles.map(profileCard)]));
 }
