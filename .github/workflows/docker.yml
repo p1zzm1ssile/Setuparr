@@ -22,7 +22,9 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install Python packages
-        run: pip install -r src/requirements.txt pytest
+        run: pip install -r src/requirements.txt pytest ruff
+      - name: Lint
+        run: ruff check src tests
       - name: Run tests
         run: python -m pytest -q tests
 

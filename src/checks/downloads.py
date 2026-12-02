@@ -5,8 +5,7 @@ own settings (qBittorrent, Transmission, Deluge, SABnzbd, NZBGet) need their con
 Settings, and the Unraid settings let Setuparr check their folders too.
 """
 
-from checks import PROBLEM, TIP, WARNING, finding, plural
-from checks import unraid
+from checks import PROBLEM, TIP, WARNING, finding, plural, unraid
 
 AREA = "downloads"
 TRASH_QBITTORRENT = "https://trash-guides.info/Downloaders/qBittorrent/Basic-Setup/"
@@ -282,7 +281,7 @@ def check_client(service, label, s, snapshot=None):
     if s.get("unpack") is False:
         findings.append(finding(
             "unpack-off", AREA, WARNING, label, f"{label} doesn't extract finished downloads",
-            f"Unpack is off, so most downloads stay as RAR archives, which Sonarr and Radarr can't import.",
+            "Unpack is off, so most downloads stay as RAR archives, which Sonarr and Radarr can't import.",
             steps=[f"In {label}, go to Settings > Unpack and set Unpack to yes."],
             link=TRASH_NZBGET))
     if s.get("automatic") is False and s["categories"]:

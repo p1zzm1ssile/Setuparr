@@ -1,0 +1,17 @@
+# Lint settings for CI: real mistakes (pyflakes), syntax errors and import order
+line-length = 120
+target-version = "py312"
+
+[lint]
+select = ["F", "E4", "E7", "E9", "W6", "B", "I"]
+# E501: long user-facing sentences are easier to read and edit whole. B904: errors raised for the user are
+# deliberately their own message, not chained. E741/E731/B905: style only.
+ignore = ["E501", "B904", "E741", "E731", "B905"]
+
+[lint.isort]
+known-first-party = ["app_info", "checks", "core", "services", "utils"]
+
+[lint.per-file-ignores]
+# Tests import the code under src after conftest puts it on the path
+# and use pytest fixtures, which look like redefined names
+"tests/*" = ["E402", "F811"]

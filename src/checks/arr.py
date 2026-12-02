@@ -104,7 +104,7 @@ def check_media_info(service, label, media):
         "the MediaInfo parts of the TRaSH naming scheme stay empty.",
         steps=[f"In {label}, go to Settings > Media Management (Show Advanced) > File Management and turn on Analyse "
                "video files.",
-               f"Then run Rescan on your library (Series or Movies > Update all) so existing files are read."],
+               "Then run Rescan on your library (Series or Movies > Update all) so existing files are read."],
         link=SERVARR_MEDIA[service])]
 
 

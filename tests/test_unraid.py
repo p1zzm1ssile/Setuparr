@@ -338,7 +338,9 @@ def test_compose_gpus():
 
 def test_moderation_list_is_downloaded_once_a_day(monkeypatch):
     import os
+
     from conftest import REAL_MODERATION
+
     from core import runner
 
     calls = []
