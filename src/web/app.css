@@ -198,6 +198,9 @@ label.field > span.label { display: block; font-weight: 600; margin-bottom: 0.3r
   user-select: none;
 }
 .chip input { accent-color: var(--accent); }
+.chip.ok { color: var(--ok); border-color: var(--ok); }
+.chip.warn { color: var(--warn); border-color: var(--warn); }
+.chip.bad { color: var(--bad); border-color: var(--bad); }
 .chip:has(input:checked) { border-color: var(--accent); background: var(--panel-2); }
 
 /* Tabs */

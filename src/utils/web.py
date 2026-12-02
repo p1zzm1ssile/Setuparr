@@ -258,6 +258,8 @@ class Handler(BaseHTTPRequestHandler):
                     runner.run_in_background()
                 return self.send(200, {"ok": True, "values": config.public_values()})
 
+            if path == "/api/notify/test":
+                return self.send(200, notify_test(data.get("values") or {}))
             if path == "/api/test":
                 return self.send(200, test_connection(data.get("target", ""), data.get("values") or {}))
 
@@ -276,6 +278,8 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send(409, {"error": "The checks are already running"})
                 runner.run_in_background()
                 return self.send(200, {"ok": True, "message": "Checking"})
+            if path == "/api/recheck":
+                return self.send(200, {"ok": True, **runner.recheck(str(data.get("id", "")))})
             if path == "/api/fix":
                 return self.send(200, {"ok": True, "message": runner.apply_fix(str(data.get("id", "")))})
             if path == "/api/undo":
@@ -387,7 +391,8 @@ def dashboard():
         "planned": app_info.PLANNED,
         "results": runner.results(),
         "fixes": runner.fixes()[:20],
-        "score": runner.score(runner.results()["findings"]),
+        "score": runner.score(runner.results()["findings"], runner.results().get("checked")),
+        "app_scores": runner.app_scores(runner.results()["findings"], runner.results().get("checked")),
         "scores": runner.scores()[-60:],
         "connections": [
             {"key": key, "label": label, "enabled": bool(getattr(config, f"{key}_enabled"))}
@@ -421,6 +426,21 @@ def zip_logs():
         for path in sorted(glob.glob(os.path.join(config.log_dir, "*.log*"))):
             z.write(path, os.path.basename(path))
     return buffer.getvalue()
+
+
+def notify_test(values):
+    """Send a test notification with the settings on screen, saved or not. A saved address is only reused when
+    it hasn't been replaced on screen."""
+    from services import notify
+    try:
+        cfg = config.preview(values)
+        if cfg.notify_kind not in notify.KINDS:
+            return {"ok": False, "message": "Choose where to send notifications first"}
+        if not cfg.notify_url:
+            return {"ok": False, "message": "Enter the address first"}
+        return {"ok": True, "message": notify.test(cfg.notify_kind, cfg.notify_url)}
+    except ValueError as e:
+        return {"ok": False, "message": str(e)}
 
 
 def test_connection(target, values):
