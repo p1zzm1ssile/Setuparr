@@ -17,14 +17,12 @@ SABnzbd and NZBGet add:
      "unpack": whether finished downloads are extracted (NZBGet), or None}
 """
 
-import posixpath
-
 import itertools
+import posixpath
 
 import requests
 
 import app_info
-
 from services.connections import ServiceError
 
 

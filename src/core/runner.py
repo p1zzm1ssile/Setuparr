@@ -16,8 +16,25 @@ import requests
 
 import app_info
 import utils.config as config
-from checks import (PROBLEM, SEVERITY_ORDER, TIP, WARNING, anime, arr, bazarr, downloads, drift, library, limits, media,
-                    plural, prowlarr, seerr, tags, unraid)
+from checks import (
+    PROBLEM,
+    SEVERITY_ORDER,
+    TIP,
+    WARNING,
+    anime,
+    arr,
+    bazarr,
+    downloads,
+    drift,
+    library,
+    limits,
+    media,
+    plural,
+    prowlarr,
+    seerr,
+    tags,
+    unraid,
+)
 from services import trash
 from services.connections import ServiceError, connected
 from utils.logger import logger

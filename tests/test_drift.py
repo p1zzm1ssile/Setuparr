@@ -1,11 +1,12 @@
 import copy
 
 import pytest
+from test_trash import GUIDE as BASE
+from test_trash import FakeArr
 
 from checks import drift
 from core import runner
 from services import trash
-from test_trash import GUIDE as BASE, FakeArr
 
 GUIDE = {**BASE,
          "quality-size": [{"trash_id": "s1", "type": "movie", "qualities": [

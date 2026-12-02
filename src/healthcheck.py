@@ -5,6 +5,7 @@ Run it inside the container with: docker exec setuparr /entrypoint.sh python3 he
 """
 
 import sys
+
 from utils.status import STATUS_FILE, health_from_file
 
 

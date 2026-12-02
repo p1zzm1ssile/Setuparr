@@ -1,9 +1,11 @@
 # logger.py
-from loguru import logger
 import glob
+import os
 import re
 import sys
-import os
+
+from loguru import logger
+
 import utils.config as config
 
 if os.name == "nt":

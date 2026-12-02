@@ -186,8 +186,8 @@ def check_sizes(service, label, definitions, guide, cap=None):
     lines = [f"{quality}: " + ", ".join(line(*diff) for diff in found) for quality, found in diffs.items()]
     return [finding(
         "sizes", AREA, TIP, label, f"{plural(len(diffs), 'quality size')} in {label} {'differs' if len(diffs) == 1 else 'differ'} from TRaSH's",
-        f"You use TRaSH profiles, but not TRaSH's quality sizes. The sizes (MB per minute) decide which releases are "
-        f"too small or too big to grab, and TRaSH's are tuned to drop fakes and bloated encodes without losing good "
+        "You use TRaSH profiles, but not TRaSH's quality sizes. The sizes (MB per minute) decide which releases are "
+        "too small or too big to grab, and TRaSH's are tuned to drop fakes and bloated encodes without losing good "
         "releases." + (f" Sizes above your own limit ({cap:g} MB per minute) are compared with your limit instead."
                        if cap is not None else ""),
         steps=["Press Use TRaSH sizes to set them. It can be undone under Recent fixes.",

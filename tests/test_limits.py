@@ -1,11 +1,11 @@
 import copy
 
 import pytest
+from test_drift import GUIDE
 
 import utils.config as config
 from checks import drift, limits
 from core import runner
-from test_drift import GUIDE
 
 
 def q(qid, name, resolution, allowed=True):

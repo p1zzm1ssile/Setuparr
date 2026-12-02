@@ -121,7 +121,7 @@ def check_paths(general, snapshot, used):
         return []
     findings = []
     for key, name, things, _, mappings_key in used:
-        app = container(snapshot, lambda c: unraid.role(c) == ("arr", name))
+        app = container(snapshot, lambda c: unraid.role(c) == ("arr", name))  # noqa: B023 (used straight away)
         if not app:
             continue
         missing, different = [], []

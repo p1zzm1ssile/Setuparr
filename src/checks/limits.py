@@ -213,8 +213,8 @@ def check_library(service, label, items, max_resolution, max_size_gb):
             "library-resolution", AREA, TIP, label,
             f"{plural(len(high), one, many)} in {label} {'is' if len(high) == 1 else 'are'} above "
             f"{resolution_name(max_resolution)}",
-            f"These were grabbed above the highest resolution you set. Nothing needs doing if you're happy to keep "
-            f"them.", steps=[leave], items=high))
+            "These were grabbed above the highest resolution you set. Nothing needs doing if you're happy to keep "
+            "them.", steps=[leave], items=high))
     if big:
         limit = f"{max_size_gb:g} GB" + (" an episode" if service == "sonarr" else "")
         findings.append(finding(

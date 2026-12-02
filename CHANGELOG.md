@@ -10,6 +10,8 @@
 - **Re-check** on each finding runs the checks again and says straight away whether it's gone.
 - **Notifications:** send new problems (or problems and warnings) to Discord, ntfy or any JSON webhook, under
   Settings > General > Notifications, with **Send a test**. Only each finding's app and title are sent.
+- Under the hood: the Unraid checks are split by area (`src/checks/unraid/`), the web UI's script is split by page,
+  and CI now lints the Python code with Ruff.
 
 ## 0.11.0
 

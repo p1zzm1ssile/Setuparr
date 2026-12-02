@@ -4,12 +4,12 @@ import os
 import tarfile
 
 import pytest
-
-import utils.config as config
-from core import runner
-import utils.auth as auth
 from test_web import HEADER, PASSWORD, request, server  # noqa: F401 (server is a fixture)
 from test_web import login_cookie as _login
+
+import utils.auth as auth
+import utils.config as config
+from core import runner
 
 
 @pytest.fixture(autouse=True, scope="module")

@@ -24,6 +24,13 @@ from utils.logger import logger
 
 WEB_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "web")
 STATIC = {
+    "/static/core.js": ("core.js", "text/javascript; charset=utf-8"),
+    "/static/dashboard.js": ("dashboard.js", "text/javascript; charset=utf-8"),
+    "/static/unraid.js": ("unraid.js", "text/javascript; charset=utf-8"),
+    "/static/logs.js": ("logs.js", "text/javascript; charset=utf-8"),
+    "/static/settings.js": ("settings.js", "text/javascript; charset=utf-8"),
+    "/static/guides.js": ("guides.js", "text/javascript; charset=utf-8"),
+    "/static/profiles.js": ("profiles.js", "text/javascript; charset=utf-8"),
     "/static/app.js": ("app.js", "text/javascript; charset=utf-8"),
     "/static/app.css": ("app.css", "text/css; charset=utf-8"),
     "/static/login.js": ("login.js", "text/javascript; charset=utf-8"),

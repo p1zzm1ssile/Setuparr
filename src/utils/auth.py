@@ -14,6 +14,7 @@ import re
 import secrets
 import threading
 import time
+
 import utils.config as config
 
 AUTH_FILE = os.path.join(config.config_dir, "auth.json")
