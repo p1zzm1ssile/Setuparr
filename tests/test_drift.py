@@ -149,3 +149,16 @@ def test_any_of_trashs_naming_versions_counts_and_renaming_off_is_left_to_its_ow
 def test_without_the_guide_nothing_is_compared():
     _, d = imported()
     assert drift.check("radarr", "Radarr", d, None) == []
+
+
+def test_with_recyclarr_the_findings_point_to_it_and_have_no_fix_button():
+    from checks import unraid
+    snap = {"ignored": [], "containers": [{"name": "recyclarr", "image": "ghcr.io/recyclarr/recyclarr:7"}]}
+    assert unraid.sync_tool(snap) == "Recyclarr"
+    assert unraid.sync_tool({**snap, "ignored": ["recyclarr"]}) is None
+    assert unraid.sync_tool(None) is None
+    _, d = imported()
+    d["profiles"][0]["minFormatScore"] = 50
+    [found] = drift.check("radarr", "Radarr", d, GUIDE, syncer="Recyclarr")
+    assert found["fix"] is None and "Recyclarr" in found["steps"][0] and "recyclarr" in found["link"]
+    assert found["items"] == ["Minimum Custom Format Score is 50 here, 0 in TRaSH"]

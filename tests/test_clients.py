@@ -104,11 +104,40 @@ class Deluge(Fake):
         self.answer(200, {"result": result, "error": None, "id": request["id"]})
 
 
+class SABnzbd(Fake):
+    def do_GET(self):
+        from urllib.parse import parse_qs, urlparse
+        q = {k: v[0] for k, v in parse_qs(urlparse(self.path).query).items()}
+        if q.get("apikey") != "right":
+            return self.answer(200, {"status": False, "error": "API Key Incorrect"})
+        if q["mode"] == "version":
+            return self.answer(200, {"version": "4.5.1"})
+        return self.answer(200, {"config": {
+            "misc": {"complete_dir": "/data/usenet/complete", "download_dir": "/data/usenet/incomplete",
+                     "enable_tv_sorting": 0},
+            "categories": [{"name": "*", "dir": ""}, {"name": "tv", "dir": "tv"}, {"name": "movies", "dir": "/data/films"}],
+            "sorters": [{"name": "Series Sorting", "is_active": 1}, {"name": "Off one", "is_active": 0}]}})
+
+
+class NZBGet(Fake):
+    def do_POST(self):
+        import base64
+        if self.headers.get("Authorization") != "Basic " + base64.b64encode(b"nzbget:right").decode():
+            return self.answer(401, b"Unauthorized")
+        method = json.loads(self.body())["method"]
+        if method == "version":
+            return self.answer(200, {"result": "24.3"})
+        options = {"MainDir": "/data/usenet", "DestDir": "${MainDir}/completed", "InterDir": "${MainDir}/intermediate",
+                   "AppendCategoryDir": "yes", "Unpack": "no", "Category1.Name": "tv", "Category1.DestDir": "",
+                   "Category2.Name": "movies", "Category2.DestDir": "/data/films"}
+        return self.answer(200, {"result": [{"Name": k, "Value": v} for k, v in options.items()]})
+
+
 @pytest.fixture(scope="module")
 def servers():
     started = {}
     for key, handler in (("qbittorrent", QBittorrent), ("qbittorrent52", QBittorrent52), ("transmission", Transmission),
-                         ("deluge", Deluge)):
+                         ("deluge", Deluge), ("sabnzbd", SABnzbd), ("nzbget", NZBGet)):
         server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
         threading.Thread(target=server.serve_forever, daemon=True).start()
         started[key] = (server, f"http://127.0.0.1:{server.server_address[1]}")
@@ -119,7 +148,7 @@ def servers():
 
 def client(key, url, password="right", username="admin"):
     cfg = SimpleNamespace(**{f"{key}_url": url, f"{key}_username": username, f"{key}_password": password,
-                             "request_timeout": 5})
+                             f"{key}_api_key": password, "request_timeout": 5})
     return CLIENTS[key](key, key.capitalize(), cfg)
 
 
@@ -170,3 +199,32 @@ def test_a_client_without_a_password_is_still_connected():
 def test_qbittorrent_without_a_password_says_it_needs_one(servers):
     with pytest.raises(ServiceError, match="wants a username and password"):
         client("qbittorrent", servers["qbittorrent"], password="").version()
+
+
+def test_sabnzbd(servers):
+    c = client("sabnzbd", servers["sabnzbd"])
+    assert c.version() == "4.5.1"
+    s = c.settings()
+    assert s["save_path"] == "/data/usenet/complete" and s["incomplete_path"] == "/data/usenet/incomplete"
+    # A category folder is under the completed folder unless it's a full path; the default (*) isn't one
+    assert s["categories"] == {"tv": "/data/usenet/complete/tv", "movies": "/data/films"}
+    assert s["sorting"] == ["Series Sorting"]
+    with pytest.raises(ServiceError, match="turned down the API key"):
+        client("sabnzbd", servers["sabnzbd"], password="wrong").version()
+
+
+def test_nzbget(servers):
+    c = client("nzbget", servers["nzbget"], username="nzbget")
+    assert c.version() == "24.3"
+    s = c.settings()
+    assert s["save_path"] == "/data/usenet/completed" and s["incomplete_path"] == "/data/usenet/intermediate"
+    assert s["categories"] == {"tv": "/data/usenet/completed/tv", "movies": "/data/films"}
+    assert s["unpack"] is False
+    with pytest.raises(ServiceError, match="turned down the username or password"):
+        client("nzbget", servers["nzbget"], password="wrong", username="nzbget").version()
+
+
+def test_sabnzbd_is_connected_with_an_api_key():
+    cfg = SimpleNamespace(sabnzbd_enabled=True, sabnzbd_url="http://192.168.1.10:8080", sabnzbd_api_key="k",
+                          request_timeout=5)
+    assert type(connected(cfg)["sabnzbd"]).__name__ == "SABnzbd"

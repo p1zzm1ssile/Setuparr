@@ -2,7 +2,7 @@
 
 NAME = "Setuparr"
 SLUG = "setuparr"
-VERSION = "0.10.0"
+VERSION = "0.11.0"
 PORT = 9893
 TAGLINE = "Checks your Unraid media setup against the TRaSH guides and Unraid's own advice, then fixes what doesn't match with one button, or shows you how to fix it yourself."
 
@@ -22,10 +22,15 @@ SERVICES = [
     ("transmission", "Transmission", 9091, "The password for Transmission's web UI. Leave it empty if Transmission doesn't ask "
                                            "for one."),
     ("deluge", "Deluge", 8112, "The password for Deluge's web UI (Deluge's own default is deluge)."),
+    ("sabnzbd", "SABnzbd", 8080, "Config > General > Security > API Key in SABnzbd"),
+    ("nzbget", "NZBGet", 6789, "The control password for NZBGet's web UI, under Settings > Security (NZBGet's own "
+                               "default is tegbzn6789)."),
 ]
 
 # Download clients log in with a password rather than an API key. True: they want a username too.
-LOGINS = {"qbittorrent": True, "transmission": True, "deluge": False}
+LOGINS = {"qbittorrent": True, "transmission": True, "deluge": False, "nzbget": True}
+# Download clients whose own settings Setuparr reads. SABnzbd uses an API key rather than a password.
+CLIENTS = (*LOGINS, "sabnzbd")
 
 
 def secret_key(service):
@@ -51,7 +56,6 @@ def size_label(gb):
 # Shown on the Dashboard until each check is ready
 PLANNED = [
     {"title": "TRaSH guides", "items": [
-        "SABnzbd and NZBGet folders and categories.",
         "Each difference with a Fix it button that shows the change before making it, or step-by-step instructions.",
     ]},
     {"title": "Genres", "items": [

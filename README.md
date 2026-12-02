@@ -65,7 +65,7 @@ From the plugins and PCI IDs the terminal command sends:
 - **Cleanup:** appdata folders no installed container uses, templates for containers you've removed, and more than
   1 GB of Docker images and volumes nothing uses. Setuparr never deletes anything itself.
 
-### Download clients (Sonarr, Radarr, Lidarr, qBittorrent, Transmission, Deluge)
+### Download clients (Sonarr, Radarr, Lidarr, qBittorrent, Transmission, Deluge, SABnzbd, NZBGet)
 
 From Sonarr and Radarr's download client settings:
 
@@ -78,13 +78,16 @@ From Sonarr and Radarr's download client settings:
 - Downloads stuck in the queue because they're RAR archives, with no Unpackerr to extract them (or Unpackerr not
   connected).
 
-When you connect qBittorrent, Transmission or Deluge under **Settings** (Setuparr only reads their settings):
+When you connect qBittorrent, Transmission, Deluge, SABnzbd or NZBGet under **Settings** (Setuparr only reads their
+settings):
 
 - Downloads saved to a folder that isn't in the client's folder mappings, so they stay inside the container (needs
   your Unraid settings).
 - Unfinished downloads kept in a different folder mapping or share, so every finished download is copied.
 - qBittorrent: categories that don't choose the folder (Manual torrent management), pre-allocation on a cached share,
   networks let in without a password, and seeding limits that remove torrents before they're imported or seeded.
+- SABnzbd and NZBGet: Sonarr or Radarr sending downloads to a category the client doesn't have (so they land in its
+  default folder), SABnzbd's sorting renaming and moving finished downloads, and NZBGet's Unpack turned off.
 
 ### Library (Sonarr, Radarr, Lidarr)
 
@@ -102,6 +105,8 @@ Lidarr gets every check here except the custom format ones, which follow the TRa
 - **No login**, or no password asked on your network, which a reverse proxy on the same server opens to everyone.
 - **Set Permissions** turned on, which fights Unraid's PUID, PGID and UMASK.
 - **No recycle bin**, quality profiles nothing uses, and Radarr films set to be grabbed as soon as they're announced.
+- **Analyse video files** turned off, so quality, HDR and codecs are guessed from the release name, and **Unmonitor
+  deleted** episodes or films turned on, so anything lost to a failed disk or a mistake is never fetched again.
 - **Quality profiles:** no custom formats at all, a profile where every custom format scores 0, a Minimum Custom
   Format Score no release can reach, Upgrade Until set to the lowest quality, and upgrades turned off when custom
   formats would pick better releases.
@@ -187,6 +192,10 @@ date. Shown under **TRaSH guide** on the Dashboard.
 
 This downloads the guide's files on the first check run of the day, if the Profiles page hasn't already.
 
+If **Recyclarr**, **Configarr** or **Notifiarr** runs on your server (from your Unraid settings), these findings point
+you to its settings instead and have no Fix it button: a change made in Setuparr would be undone at its next sync. The
+Profiles page says so too.
+
 ### Your limits (Sonarr, Radarr)
 
 Two sliders on the Sonarr and Radarr tabs in **Settings** set the highest resolution and the largest file you want, for
@@ -211,7 +220,6 @@ with what each does, when to use it and an example.
 
 ### Coming next
 
-- SABnzbd and NZBGet folders and categories.
 - Your own genre rules (Kids, Documentaries, Stand-up…) and what doesn't follow them.
 - More **Fix it** buttons, including for download client settings, and anime checks for Radarr.
 

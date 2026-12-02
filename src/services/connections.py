@@ -75,7 +75,7 @@ class Service:
 
 
 def make(service, label, cfg):
-    if service in app_info.LOGINS:
+    if service in app_info.CLIENTS:
         from services.clients import CLIENTS
         return CLIENTS[service](service, label, cfg)
     return Service(service, label, cfg)

@@ -100,3 +100,18 @@ def test_lidarr():
     assert arr.check("lidarr", "Lidarr", sonarr(items=artists, formats=[])) == []
     findings = arr.check("lidarr", "Lidarr", sonarr(items=artists, host={"authenticationMethod": "none"}))
     assert titles(findings) == ["Anyone who can reach Lidarr can change it"]
+
+
+def test_analyse_video_files_and_unmonitor_deleted():
+    from checks import arr as arr_checks
+    media = {"enableMediaInfo": False, "autoUnmonitorPreviouslyDownloadedMovies": True}
+    found = {f["title"]: f for f in arr_checks.check_media_info("radarr", "Radarr", media)
+             + arr_checks.check_unmonitor_deleted("radarr", "Radarr", media)}
+    assert found["Radarr doesn't look inside your files"]["severity"] == "warning"
+    assert found["Radarr gives up on films that go missing"]["severity"] == "tip"
+    ok = {"enableMediaInfo": True, "autoUnmonitorPreviouslyDownloadedEpisodes": False}
+    assert arr_checks.check_media_info("sonarr", "Sonarr", ok) == []
+    assert arr_checks.check_unmonitor_deleted("sonarr", "Sonarr", ok) == []
+    # Lidarr has neither setting, and an older app that doesn't send them isn't flagged
+    assert arr_checks.check_media_info("lidarr", "Lidarr", {"enableMediaInfo": False}) == []
+    assert arr_checks.check_media_info("radarr", "Radarr", {}) == []

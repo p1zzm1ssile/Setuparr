@@ -353,7 +353,7 @@ def run():
         fetchers = {**{key: (lambda s, key=key: fetch_arr(s, key)) for key, _ in ARRS},
                     "prowlarr": fetch_prowlarr, "seerr": fetch_seerr, "bazarr": fetch_bazarr,
                     "jellyfin": fetch_jellyfin, "emby": fetch_jellyfin, "plex": fetch_plex,
-                    **{key: fetch_client for key in app_info.LOGINS}}
+                    **{key: fetch_client for key in app_info.CLIENTS}}
         for key, fetch in fetchers.items():
             if key in services:
                 try:
@@ -373,7 +373,7 @@ def run():
         if snap:
             run_check("Unraid", unraid.check, snap,
                       moderation() if snap.get("plugins") or snap.get("containers") else None)
-        clients = {key: fetched[key] for key in app_info.LOGINS if key in fetched}
+        clients = {key: fetched[key] for key in app_info.CLIENTS if key in fetched}
         for key, label in ARRS:
             if key in fetched:
                 run_check(f"{label} tags", tags.check_arr, key, label, fetched[key])
@@ -405,7 +405,8 @@ def run():
             if key in fetched:
                 run_check(f"{trash.APPS[key]} against TRaSH", drift.check, key, trash.APPS[key], fetched[key],
                           trash_guide(key), servers,
-                          limits.mb_per_minute(key, fetched[key], getattr(config, f"{key}_max_size_gb", 0)))
+                          limits.mb_per_minute(key, fetched[key], getattr(config, f"{key}_max_size_gb", 0)),
+                          unraid.sync_tool(snap))
         if "sonarr" in fetched:
             run_check("anime", anime.check, fetched["sonarr"], fetched.get("seerr"))
 
@@ -589,7 +590,7 @@ def trash_profiles(app):
         have = [p.get("name") for p in service.call("GET", "/qualityprofile") or []] if service else []
     except ServiceError:
         have = []
-    return {"groups": profiles, "connected": bool(service), "have": have}
+    return {"groups": profiles, "connected": bool(service), "have": have, "syncer": unraid.sync_tool(snapshot())}
 
 
 def trash_preview(app, trash_id):

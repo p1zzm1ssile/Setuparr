@@ -178,3 +178,32 @@ def test_lidarr_download_clients():
     lidarr = arr([entry(1, "qBittorrent", key="musicCategory", category="")])
     f = titles(downloads.check_arr("lidarr", "Lidarr", lidarr))
     assert "e.g. lidarr." in f["1 download client in Lidarr has no category"]["steps"][0]
+
+
+def test_a_category_sabnzbd_or_nzbget_does_not_have():
+    sonarr = arr([entry(1, "SAB", implementation="Sabnzbd", category="tv-sonarr", protocol="usenet"),
+                  entry(2, "SAB ok", implementation="Sabnzbd", category="TV", protocol="usenet", port=8081)])
+    clients = {"sabnzbd": {"label": "SABnzbd", "settings": qbit(categories={"tv": "/data/usenet/complete/tv"})}}
+    f = titles(downloads.check_arr("sonarr", "Sonarr", sonarr, clients))
+    found = f["Sonarr sends downloads to a category SABnzbd doesn't have"]
+    assert found["items"] == ["SAB: tv-sonarr"]  # names are matched without case
+    # Without SABnzbd's own settings, nothing is known about its categories
+    assert "Sonarr sends downloads to a category SABnzbd doesn't have" not in titles(
+        downloads.check_arr("sonarr", "Sonarr", sonarr, {}))
+
+
+def test_sabnzbd_sorting_and_nzbget_unpack():
+    f = titles(downloads.check_client("sabnzbd", "SABnzbd", qbit(sorting=["Series Sorting"])))
+    assert f["SABnzbd renames and moves finished downloads"]["items"] == ["Series Sorting"]
+    f = titles(downloads.check_client("nzbget", "NZBGet", qbit(unpack=False)))
+    assert "NZBGet doesn't extract finished downloads" in f
+    assert downloads.check_client("nzbget", "NZBGet", qbit(unpack=True)) == []
+
+
+def test_usenet_folders_outside_the_mappings_and_relative_ones():
+    snap = snapshot(container("sabnzbd", "lscr.io/linuxserver/sabnzbd", ("/mnt/user/data/usenet", "/data/usenet")))
+    s = qbit(save_path="/data/usenet/complete", categories={"tv": "/downloads/tv", "odd": None}, automatic=None)
+    f = titles(downloads.check_client("sabnzbd", "SABnzbd", s, snap))
+    found = f["SABnzbd saves downloads to a folder that isn't mapped to your shares"]
+    assert found["items"] == ["Category tv: /downloads/tv"]
+    assert "/data/usenet" in found["steps"][1]
