@@ -225,9 +225,20 @@ with what each does, when to use it and an example.
 
 ### Health score
 
-The Dashboard shows a score out of 100: 10 off for each problem, 4 for each warning and 1 for each tip, not counting
-ones you've dismissed. It's saved after every check, so you can see whether your setup is getting better or worse over
-the last week.
+Each app Setuparr checks gets a score out of 100: 10 off for each problem, 4 for each warning and 1 for each tip, not
+counting ones you've dismissed. The Dashboard shows each app's score, worst first, and the health score is their
+average, so connecting another app with nothing wrong doesn't pull it down. It's saved after every check, so you can
+see whether your setup is getting better or worse over the last week.
+
+### What changed, Re-check and notifications
+
+- After each check run, the Dashboard says what's new since the run before and what's fixed or gone. Nothing is shown
+  as fixed when an app couldn't be read that time.
+- **Re-check** on a finding runs the checks again and tells you straight away whether it's gone.
+- **Notifications** (Settings > General): send new problems, or new problems and warnings, to a Discord webhook, an
+  ntfy topic or any webhook that takes JSON. Only each finding's app and title are sent, never the details.
+  **Send a test** tries it before you save. The nightly script on the Unraid page still sends Unraid notifications
+  too.
 
 ## Giving Setuparr your Unraid settings
 

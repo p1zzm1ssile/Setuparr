@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.12.0
+
+- **A score for each app:** the Dashboard shows each app's own score, worst first, and the health score is now their
+  average, so connecting another app with nothing wrong no longer pulls it down. Scores saved before this version
+  used the old sum, so the line may jump once.
+- **What changed:** after each check run, the Dashboard lists what's new since the run before and what's fixed or
+  gone. When an app couldn't be read, nothing is shown as fixed until it can.
+- **Re-check** on each finding runs the checks again and says straight away whether it's gone.
+- **Notifications:** send new problems (or problems and warnings) to Discord, ntfy or any JSON webhook, under
+  Settings > General > Notifications, with **Send a test**. Only each finding's app and title are sent.
+
 ## 0.11.0
 
 - **SABnzbd and NZBGet:** connect them under Settings. Their folders get the same checks as the torrent clients

@@ -125,6 +125,24 @@ function findingCard(f, reload) {
     });
     actions.push(button);
   }
+  if (!f.dismissed) {
+    const recheck = el("button", { type: "button", text: "Re-check" });
+    recheck.addEventListener("click", async () => {
+      recheck.disabled = true;
+      result.className = "result muted";
+      result.textContent = "Checking…";
+      try {
+        const r = await post("/api/recheck", { id: f.id });
+        flash(result, r.fixed, r.message);
+        if (r.fixed) setTimeout(reload, 1500);
+      } catch (e) {
+        flash(result, false, e.message);
+      } finally {
+        recheck.disabled = false;
+      }
+    });
+    actions.push(recheck);
+  }
   const dismiss = el("button", { type: "button", text: f.dismissed ? "Show again" : "Dismiss" });
   dismiss.addEventListener("click", async () => {
     await post("/api/dismiss", { id: f.id, dismissed: !f.dismissed });
@@ -164,11 +182,38 @@ function scoreTile(now, history) {
     const since = before.at <= weekAgo ? `since ${new Date(before.at * 1000).toLocaleDateString()}` : "since the first check";
     trend = change === 0 ? `No change ${since}` : `${change > 0 ? "Up" : "Down"} ${Math.abs(change)} ${since}`;
   }
-  return el("div", { class: `tile ${tone}`, title: "100, minus 10 for each problem, 4 for each warning and 1 for each tip. Dismissed ones don't count." },
+  return el("div", { class: `tile ${tone}`, title: "The average of each app's score: 100, minus 10 for each problem, 4 for each warning and 1 for each tip. Dismissed ones don't count." },
     el("span", { class: "num", text: `${now.score}/100` }),
     el("span", { class: "label", text: "Health score" }),
     trend ? el("span", { class: "label small", text: trend }) : null,
     history.length > 1 ? sparkline(history.map((h) => h.score)) : null);
+}
+
+// Each app's own score, worst first, so one app with problems stands out
+function appScores(scores) {
+  const entries = Object.entries(scores || {}).sort((a, b) => a[1] - b[1]);
+  if (entries.length < 2) return null;
+  return el("div", { class: "chips", "aria-label": "Score for each app" }, entries.map(([app, score]) =>
+    el("span", { class: `chip ${score >= 80 ? "ok" : score >= 50 ? "warn" : "bad"}`, text: `${app} ${score}` })));
+}
+
+// What the last check run found that's new, and what's gone since the one before
+function changesPanel(c, findings) {
+  if (!c || (!c.new.length && !c.gone.length)) return null;
+  const byId = Object.fromEntries(findings.map((f) => [f.id, f]));
+  const fresh = c.new.map((id) => byId[id]).filter(Boolean);
+  const parts = [];
+  if (fresh.length) parts.push(`${fresh.length} new`);
+  if (c.gone.length) parts.push(`${c.gone.length} fixed or gone`);
+  const moved = c.score_before == null ? "" : ` Score before: ${c.score_before}.`;
+  return el("div", { class: "panel" },
+    el("h2", { text: `Since the check ${ago(c.since)}: ${parts.join(", ")}` }),
+    moved ? el("p", { class: "muted small", text: moved.trim() }) : null,
+    fresh.length ? el("details", { open: fresh.length <= 5 }, el("summary", { text: "New" }),
+      el("ul", {}, fresh.map((f) => el("li", { text: `${SEVERITY[f.severity].label}: ${f.app}: ${f.title}` })))) : null,
+    c.gone.length ? el("details", { open: c.gone.length <= 5 }, el("summary", { text: "Fixed or gone" }),
+      el("ul", {}, c.gone.map((f) => el("li", { text: `${f.app}: ${f.title}` })))) : null,
+    c.complete ? null : el("p", { class: "muted small", text: "Some apps couldn't be read this time, so nothing is shown as fixed until they can." }));
 }
 
 function sparkline(values) {
@@ -233,6 +278,8 @@ async function showDashboard() {
       Object.entries(SEVERITY).map(([key, s]) => el("div", { class: `tile ${s.tile}` },
         el("span", { class: "num", text: String(active.filter((f) => f.severity === key).length) }),
         el("span", { class: "label", text: s.many })))),
+    r.ran_at ? appScores(d.app_scores) : null,
+    changesPanel(r.changes, r.findings),
     el("div", { class: "toolbar" },
       el("div", { class: "segmented", role: "group", "aria-label": "Show" },
         Object.entries(AREAS).map(([key, label]) => el("button", {
@@ -541,7 +588,7 @@ function fieldInput(field, value, onChange) {
 
   let input;
   if (field.type === "select") {
-    input = el("select", { id, onchange: onChange }, field.options.map((o) => el("option", { value: o, text: o, selected: o === value })));
+    input = el("select", { id, onchange: onChange }, field.options.map((o, i) => el("option", { value: o, text: (field.option_labels || [])[i] ?? o, selected: o === value })));
   } else if (field.type === "secret") {
     input = el("input", { type: "password", id, autocomplete: "new-password", oninput: onChange,
       placeholder: value && value.set ? "•••••••• saved (type to replace)" : "Not set" });
@@ -568,15 +615,16 @@ async function showSettings(tab, savedMessage) {
 
   const formValues = () => Object.fromEntries(Object.entries(getters).map(([k, g]) => [k, g()]));
 
-  function testButton(target) {
+  function testButton(target, notify = false) {
     const result = el("span", { class: "result" });
-    const button = el("button", { type: "button", text: "Test connection" });
+    const button = el("button", { type: "button", text: notify ? "Send a test" : "Test connection" });
     button.addEventListener("click", async () => {
       button.disabled = true;
       result.className = "result muted";
       result.textContent = "Testing…";
       try {
-        const r = await post("/api/test", { target, values: formValues() });
+        const r = notify ? await post("/api/notify/test", { values: formValues() })
+          : await post("/api/test", { target, values: formValues() });
         flash(result, r.ok, r.message);
       } catch (e) {
         flash(result, false, e.message);
@@ -603,7 +651,8 @@ async function showSettings(tab, savedMessage) {
     return el("div", { class: "panel" },
       el("h2", { text: section.title }),
       el("div", { class: "grid-2" }, rendered.map((r) => r.node)),
-      tab !== "general" && section.title === "Connection" ? testButton(tab) : null);
+      tab !== "general" && section.title === "Connection" ? testButton(tab)
+        : section.title === "Notifications" ? testButton(tab, true) : null);
   });
 
   if (tab !== "general") content.unshift(el("p", { class: "muted", text: `Optional. ${APP} only reads from ${settings.tabs[tab]} until you choose to change something.` }));

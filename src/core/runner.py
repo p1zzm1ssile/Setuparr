@@ -418,26 +418,96 @@ def run():
             for finding_id in [k for k, at in _fixed_at.items() if at < started]:
                 _fixed_at.pop(finding_id, None)
         ran_at = time.time()
-        _write(RESULTS_FILE, {"ran_at": ran_at, "findings": findings, "errors": errors,
-                              "checked": {"unraid": bool(snap), **{k: k in fetched for k in fetchers}}})
-        record_score(ran_at, results()["findings"])
+        checked = {"unraid": bool(snap), **{k: k in fetched for k in fetchers}}
+        previous = _read(RESULTS_FILE, None)
+        diff = changes(previous, findings, checked, errors)
+        _write(RESULTS_FILE, {"ran_at": ran_at, "findings": findings, "errors": errors, "checked": checked,
+                              "changes": diff})
+        record_score(ran_at, results()["findings"], checked)
         logger.info(f"Checks finished: {len(findings)} found" + (f", {len(errors)} couldn't run" if errors else ""))
+        if diff:
+            send_notification([f for f in findings if f["id"] in set(diff["new"])])
         return True
     finally:
         _running.clear()
         _lock.release()
 
 
-def score(findings):
-    """The health score now and the counts behind it. Dismissed findings don't count."""
+def _one_score(findings):
+    return max(0, 100 - sum(SCORE_COST[f["severity"]] for f in findings))
+
+
+def app_scores(findings, checked=None):
+    """{app: score out of 100} for each app that was checked or has findings. Dismissed findings don't count."""
+    labels = {key: label for key, label, *_ in app_info.SERVICES}
+    apps = {("Unraid" if key == "unraid" else labels.get(key, key)): [] for key, done in (checked or {}).items() if done}
+    for f in findings:
+        if not f.get("dismissed"):
+            apps.setdefault(f["app"], []).append(f)
+    return {app: _one_score(found) for app, found in sorted(apps.items())}
+
+
+def score(findings, checked=None):
+    """The health score now and the counts behind it. Dismissed findings don't count. With checked (what the last
+    run could read), it's the average of each app's own score, so connecting another app doesn't pull it down."""
     active = [f for f in findings if not f.get("dismissed")]
     counts = {s: sum(1 for f in active if f["severity"] == s) for s in SCORE_COST}
-    return {"score": max(0, 100 - sum(SCORE_COST[s] * n for s, n in counts.items())), **counts}
+    per_app = app_scores(findings, checked) if checked else {}
+    overall = round(sum(per_app.values()) / len(per_app)) if per_app else _one_score(active)
+    return {"score": overall, **counts}
 
 
-def record_score(at, findings):
+def changes(previous, findings, checked, errors):
+    """What's new and what's gone since the last run, or None after the first. Gone ones only count when this run
+    read everything the last one did, so an app that couldn't be reached doesn't look fixed."""
+    if not previous or not previous.get("ran_at"):
+        return None
+    dismissed = set(_history().get("dismissed", []))
+    before = {f["id"]: f for f in previous.get("findings") or []}
+    now = {f["id"] for f in findings}
+    new = [f["id"] for f in findings if f["id"] not in before and f["id"] not in dismissed]
+    complete = not errors and all(checked.get(k) for k, done in (previous.get("checked") or {}).items() if done)
+    gone = [{"title": f.get("title"), "app": f.get("app"), "severity": f.get("severity")} for i, f in before.items()
+            if i not in now and i not in dismissed] if complete else []
+    try:
+        score_before = score([{**f, "dismissed": f["id"] in dismissed} for f in before.values()],
+                             previous.get("checked"))["score"]
+    except (KeyError, TypeError):
+        score_before = None
+    return {"since": previous["ran_at"], "new": new, "gone": gone, "complete": complete, "score_before": score_before}
+
+
+def send_notification(new):
+    from services import notify
+    if not notify.enabled():
+        return
+    wanted = notify.worth_sending(new)
+    if not wanted:
+        return
+    try:
+        logger.info(f"Notification sent: {notify.send(wanted)}")
+    except notify.NotifyError as e:
+        logger.warning(f"Couldn't send the notification | {e}")
+
+
+def recheck(finding_id):
+    """Run the checks now and say whether a finding is still there."""
+    found = next((f for f in results()["findings"] if f["id"] == finding_id), None)
+    if not found:
+        raise ValueError("That finding isn't there any more. Reload the page")
+    deadline = time.time() + SCAN_WAIT_SECONDS
+    while not run():
+        if time.time() > deadline:
+            raise ValueError("The checks are busy. Try again in a minute")
+        time.sleep(1)
+    still = any(f["id"] == finding_id for f in results()["findings"])
+    return {"fixed": not still,
+            "message": "Still there. Check the steps, or the app's own logs" if still else "Fixed. It's gone from the list"}
+
+
+def record_score(at, findings, checked=None):
     history = _read(SCORES_FILE, [])
-    history.append({"at": at, **score(findings)})
+    history.append({"at": at, **score(findings, checked)})
     _write(SCORES_FILE, history[-MAX_SCORES:])
 
 

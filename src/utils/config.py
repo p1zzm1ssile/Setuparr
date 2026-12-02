@@ -107,6 +107,17 @@ FIELDS = [
       help="Only if you use a reverse proxy anyway: its address, like 192.168.1.10, separated by commas. Setuparr then "
            "counts wrong passwords for the visitor's own address, which the proxy passes on, rather than locking "
            "everyone out together. Leave it empty otherwise: an address listed here can claim to be anyone."),
+    F("notify_kind", "general", "Send new problems to", "select", env_str("NOTIFY_KIND", default="off").lower(),
+      section="Notifications", options=["off", "discord", "ntfy", "webhook"],
+      option_labels=["Nowhere", "Discord", "ntfy", "Webhook (JSON)"],
+      help="After each check run, anything new is sent here: its app and title only, never the details. The nightly "
+           "script on the Unraid page does the same as an Unraid notification."),
+    F("notify_url", "general", "Address", "secret", env_str("NOTIFY_URL"), section="Notifications",
+      help="Discord: the channel's webhook URL (Edit Channel > Integrations > Webhooks). ntfy: the topic's URL, like "
+           "https://ntfy.sh/your-secret-topic. Webhook: any address that takes a JSON POST."),
+    F("notify_level", "general", "Send", "select", env_str("NOTIFY_LEVEL", default="problems").lower(),
+      section="Notifications", options=["problems", "warnings"],
+      option_labels=["Problems only", "Problems and warnings"]),
 
     *[
         field
@@ -228,6 +239,8 @@ def coerce(field, value):
             raise ValueError("isn't a valid address")
         if not value.lower().startswith(("http://", "https://")):
             raise ValueError("must start with http:// or https://")
+    if field["key"] == "notify_url" and value and not value.lower().startswith(("http://", "https://")):
+        raise ValueError("must start with https:// or http://")
     if field["key"] in ("local_networks", "trusted_proxies"):
         for item in split_labels(value):
             try:
