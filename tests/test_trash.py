@@ -18,7 +18,7 @@ GUIDE = {
         {"name": "Unwanted", "default": "true", "quality_profiles": {"include": {"WEB-1080p": "p1"}},
          "custom_formats": [{"name": "BR-DISK", "trash_id": "cf2", "required": False, "default": True},
                             {"name": "Optional", "trash_id": "cf3", "required": False}]},
-        {"name": "Extras", "quality_profiles": {"include": {"WEB-1080p": "p1"}},
+        {"trash_id": "g2", "name": "Extras", "trash_description": "<b>HDR</b> boosts", "quality_profiles": {"include": {"WEB-1080p": "p1"}},
          "custom_formats": [{"name": "HDR", "trash_id": "cf4", "required": True}]},
     ],
     "cf": [
@@ -85,6 +85,32 @@ def test_catalogue_hides_private_profiles_and_strips_html():
 def test_formats_are_the_profiles_own_plus_default_groups():
     picked = [(cf["name"], score) for cf, score in trash.selected_formats(GUIDE, GUIDE["quality-profiles"][0])]
     assert picked == [("Repack", 5), ("BR-DISK", -10000)]
+
+
+def test_chosen_groups_replace_the_defaults():
+    profile = GUIDE["quality-profiles"][0]
+    picked = [cf["name"] for cf, _ in trash.selected_formats(GUIDE, profile, ["g2"])]
+    assert picked == ["Repack", "HDR"]
+    picked = [cf["name"] for cf, _ in trash.selected_formats(GUIDE, profile, ["Unwanted", "g2", "not-a-group"])]
+    assert picked == ["Repack", "BR-DISK", "HDR"]
+    assert [cf["name"] for cf, _ in trash.selected_formats(GUIDE, profile, [])] == ["Repack"]
+
+
+def test_preview_lists_the_groups_and_which_are_on():
+    groups = trash.preview("radarr", FakeArr(), "p1", ["g2"])["groups"]
+    assert groups == [
+        {"id": "Unwanted", "name": "Unwanted", "description": "", "default": True, "formats": ["BR-DISK", "Optional"],
+         "on": False},
+        {"id": "g2", "name": "Extras", "description": "HDR boosts", "default": False, "formats": ["HDR"], "on": True}]
+    assert [g["on"] for g in trash.preview("radarr", FakeArr(), "p1")["groups"]] == [True, False]
+
+
+def test_import_adds_the_chosen_groups():
+    arr = FakeArr()
+    trash.apply("radarr", arr, "p1", ["g2"])
+    assert sorted(f["name"] for f in arr.formats.values()) == ["HDR", "Repack"]
+    profile = next(iter(arr.profiles.values()))
+    assert {f["name"]: f["score"] for f in profile["formatItems"] if f["score"]} == {"Repack": 5, "HDR": 500}
 
 
 def test_qualities_are_reversed_and_complete():

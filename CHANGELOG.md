@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.13.0
+
+- **Custom format groups on the Profiles page:** after **Preview**, switch TRaSH's extra custom format groups for the
+  profile on or off (HDR boosts, release groups, streaming services and so on). TRaSH's defaults start on, the preview
+  updates as you switch, and **Import** adds the groups you chose. The drift check still compares against TRaSH's
+  defaults, and scores from groups you added are kept when a profile is updated.
+
 ## 0.12.0
 
 - **A score for each app:** the Dashboard shows each app's own score, worst first, and the health score is now their

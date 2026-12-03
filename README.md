@@ -171,9 +171,9 @@ Connect Bazarr under **Settings** (its API key is in Settings > General > Securi
 The **Profiles** page lists the TRaSH guide's quality profiles for Sonarr and Radarr, in the guide's own groups
 (Standard, Anime, French, German, SQP). **Preview** shows exactly what would change: the profile to add (or the one with
 the same name to update), and each custom format with its score, marked as added, updated to TRaSH's version or
-already matching. **Import** then adds the custom formats and the profile. It uses the custom formats TRaSH turns on by
-default for that profile; optional groups, like HDR boosts or other countries' streaming services, are left for you to
-add. Nothing is deleted, scores you've given your own custom formats are kept, and each import can be undone under
+already matching. Under **Custom format groups**, switch TRaSH's extra groups for that profile on or off, such as HDR
+boosts, release groups or other countries' streaming services; the ones TRaSH turns on by default start on, and the
+preview updates as you switch. **Import** then adds the custom formats and the profile. Nothing is deleted, scores you've given your own custom formats are kept, and each import can be undone under
 **Recent fixes** on the Dashboard. The guide's files are downloaded from GitHub at most once a day and kept in the
 config folder (`trash-sonarr.json`, `trash-radarr.json`); nothing about your setup is sent.
 

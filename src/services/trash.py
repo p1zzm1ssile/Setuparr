@@ -122,15 +122,41 @@ def is_on(value):
     return value is True or str(value).lower() == "true"
 
 
-def selected_formats(g, profile):
-    """[(custom format, score)] for the profile: its own formats, then the groups TRaSH turns on by default for it."""
-    formats = {c["trash_id"]: c for c in g["cf"]}
-    ids = list((profile.get("formatItems") or {}).values())
+def group_id(group):
+    return str(group.get("trash_id") or group.get("name") or "")
+
+
+def groups_for(g, profile):
+    """TRaSH's custom format groups meant for this profile, such as HDR boosts or streaming services."""
+    out = []
     for group in g["cf-groups"]:
         meant_for = ((group.get("quality_profiles") or {}).get("include") or {}).values()
-        if is_on(group.get("default")) and profile["trash_id"] in meant_for:
-            ids += [c["trash_id"] for c in group.get("custom_formats") or []
-                    if is_on(c.get("required")) or is_on(c.get("default"))]
+        if profile["trash_id"] in meant_for and group_id(group):
+            out.append({"id": group_id(group), "name": group.get("name") or "Group",
+                        "description": plain(group.get("trash_description")), "default": is_on(group.get("default")),
+                        "formats": [c.get("name") for c in group.get("custom_formats") or [] if c.get("name")]})
+    return out
+
+
+def chosen_groups(g, profile, groups=None):
+    """The ids of the groups to add: the ones asked for, or the ones TRaSH turns on by default."""
+    meant = groups_for(g, profile)
+    if groups is None:
+        return [m["id"] for m in meant if m["default"]]
+    wanted = set(groups)
+    return [m["id"] for m in meant if m["id"] in wanted]
+
+
+def selected_formats(g, profile, groups=None):
+    """[(custom format, score)] for the profile: its own formats, then the chosen groups (TRaSH's defaults if None).
+    In a group, the formats TRaSH marks required or default are used, or all of them if it marks none."""
+    formats = {c["trash_id"]: c for c in g["cf"]}
+    ids = list((profile.get("formatItems") or {}).values())
+    by_id = {group_id(group): group for group in g["cf-groups"]}
+    for chosen in chosen_groups(g, profile, groups):
+        members = by_id[chosen].get("custom_formats") or []
+        marked = [c for c in members if is_on(c.get("required")) or is_on(c.get("default"))]
+        ids += [c["trash_id"] for c in (marked or members) if c.get("trash_id")]
     score_set = profile.get("trash_score_set") or "default"
     out, seen = [], set()
     for trash_id in ids:
@@ -228,37 +254,39 @@ def profile_body(profile, definitions, formats, scores, languages=None, existing
     return body
 
 
-def plan(app, service, trash_id):
+def plan(app, service, trash_id, groups=None):
     g = guide(app)
     profile = find_profile(g, trash_id)
     existing_formats = {str(c.get("name", "")).lower(): c for c in service.call("GET", "/customformat") or []}
     existing_profile = next((p for p in service.call("GET", "/qualityprofile") or []
                              if str(p.get("name", "")).lower() == profile["name"].lower()), None)
     formats = []
-    for cf, score in selected_formats(g, profile):
+    for cf, score in selected_formats(g, profile, groups):
         body = format_body(cf)
         old = existing_formats.get(cf["name"].lower())
         action = "add" if not old else "same" if same_format(old, body) else "update"
         formats.append({"body": body, "score": score, "action": action, "existing": old})
-    return {"profile": profile, "formats": formats, "existing_profile": existing_profile}
+    return {"profile": profile, "formats": formats, "existing_profile": existing_profile,
+            "groups": groups_for(g, profile), "chosen": chosen_groups(g, profile, groups)}
 
 
-def preview(app, service, trash_id):
+def preview(app, service, trash_id, groups=None):
     """What importing the profile would change, for the confirm step."""
-    p = plan(app, service, trash_id)
+    p = plan(app, service, trash_id, groups)
     return {
         "name": p["profile"]["name"],
         "url": p["profile"].get("trash_url"),
         "description": plain(p["profile"].get("trash_description")),
         "profile": "update" if p["existing_profile"] else "add",
         "formats": [{"name": f["body"]["name"], "score": f["score"], "action": f["action"]} for f in p["formats"]],
+        "groups": [{**group, "on": group["id"] in p["chosen"]} for group in p["groups"]],
     }
 
 
-def apply(app, service, trash_id):
+def apply(app, service, trash_id, groups=None):
     """Import the profile. Returns (message, undo). If something fails part-way, what was already changed is put
-    back before the error is raised."""
-    p = plan(app, service, trash_id)
+    back before the error is raised. groups are the custom format groups to add (None for TRaSH's defaults)."""
+    p = plan(app, service, trash_id, groups)
     undo = {"app": app, "profile": None, "created_formats": [], "updated_formats": []}
     try:
         scores = {}
