@@ -680,14 +680,14 @@ def trash_profiles(app):
     return {"groups": profiles, "connected": bool(service), "have": have, "syncer": unraid.sync_tool(snapshot())}
 
 
-def trash_preview(app, trash_id):
-    return trash.preview(app, _service(app), trash_id)
+def trash_preview(app, trash_id, groups=None):
+    return trash.preview(app, _service(app), trash_id, groups)
 
 
-def import_trash_profile(app, trash_id):
+def import_trash_profile(app, trash_id, groups=None):
     with _fix_lock:
         service = _service(app)
-        message, undo = trash.apply(app, service, trash_id)
+        message, undo = trash.apply(app, service, trash_id, groups)
         _remember("Imported a TRaSH profile", message, {"action": "undo_trash_import", "params": undo})
     run_in_background()
     return message

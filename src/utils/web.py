@@ -291,11 +291,13 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200, {"ok": True, "message": runner.apply_fix(str(data.get("id", "")))})
             if path == "/api/undo":
                 return self.send(200, {"ok": True, "message": runner.undo_fix(str(data.get("id", "")))})
-            if path == "/api/trash/preview":
-                return self.send(200, runner.trash_preview(str(data.get("app", "")), str(data.get("id", ""))))
-            if path == "/api/trash/import":
-                return self.send(200, {"ok": True, "message": runner.import_trash_profile(str(data.get("app", "")),
-                                                                                        str(data.get("id", "")))})
+            if path in ("/api/trash/preview", "/api/trash/import"):
+                groups = data.get("groups")
+                groups = [str(x) for x in groups][:100] if isinstance(groups, list) else None
+                app, trash_id = str(data.get("app", "")), str(data.get("id", ""))
+                if path == "/api/trash/preview":
+                    return self.send(200, runner.trash_preview(app, trash_id, groups))
+                return self.send(200, {"ok": True, "message": runner.import_trash_profile(app, trash_id, groups)})
             if path == "/api/dismiss":
                 runner.set_dismissed(str(data.get("id", "")), bool(data.get("dismissed")))
                 return self.send(200, {"ok": True})
