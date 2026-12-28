@@ -600,7 +600,7 @@ def _apply_fix(finding_id):
 
     elif action == "set_quality_sizes":
         service = _service(params["service"])
-        ref = drift.size_reference(params["service"], trash.guide(params["service"]))
+        ref = drift.size_reference(params["service"], trash.guide(params["service"]), params.get("trash_id"))
         if not ref:
             raise ValueError("TRaSH's quality sizes couldn't be found. Run the checks again")
         before = service.call("GET", "/qualitydefinition")

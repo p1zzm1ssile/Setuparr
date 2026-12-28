@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.14.0
+
+Brought up to date with the TRaSH guides as of 27 December 2026.
+
+- **Clashing custom formats:** TRaSH now lists custom formats that shouldn't be used together. Switching on the SDR
+  group on the Profiles page imported both SDR and SDR (no WEBDL); now only the first is added. A new check warns when
+  a profile scores both formats of such a pair.
+- **Retired custom formats:** a new check lists custom formats TRaSH has taken out of the guide, such as Wrong
+  Language (now Language: Not Original). Formats that leave the guide later are found by comparing each day's
+  download with the one before.
+- **The right quality sizes:** the size check compares with the set TRaSH made for the profiles you use most: anime
+  sizes for anime profiles (Sonarr's profiles now name their set), and the SQP-1 or SQP UHD sizes for Radarr's SQP
+  profiles. Before, it always used the sizes for ordinary series and films.
+- **More SABnzbd checks from the TRaSH guide:** no blacklist of unwanted extensions that fails the job, and Abort jobs
+  that cannot be completed or Post-process only verified jobs turned off.
+- **Failed downloads:** Sonarr or Radarr with Redownload Failed off, and SABnzbd or NZBGet clients without Remove
+  Completed and Remove Failed ticked.
+- Fixed the link to TRaSH's Sonarr anime profiles page.
+- The guide copy kept in the config folder is downloaded again once, to pick up TRaSH's list of clashing formats.
+
 ## 0.13.0
 
 - **Custom format groups on the Profiles page:** after **Preview**, switch TRaSH's extra custom format groups for the

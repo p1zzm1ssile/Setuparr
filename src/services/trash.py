@@ -30,6 +30,9 @@ FOLDERS = ("quality-profiles", "cf-groups", "cf", "quality-size")
 CACHE_SECONDS = 24 * 3600
 # Quality groups made by the import get ids from here, like Sonarr and Radarr's own
 GROUP_IDS = 1000
+# Custom formats TRaSH has taken out of the guide, and what to use instead. Others are found as they go: a name in
+# the last download that isn't in the new one.
+RETIRED = {"Wrong Language": "Language: Not Original"}
 
 
 class TrashError(ValueError):
@@ -50,7 +53,8 @@ def download(app):
     """Every quality profile, custom format group, custom format and set of quality sizes in the guide for app, plus
     its profile groups and naming scheme."""
     data = {"groups": _get(RAW.format(app=app, path="quality-profile-groups/groups.json")),
-            "naming": _get(RAW.format(app=app, path=f"naming/{app}-naming.json"))}
+            "naming": _get(RAW.format(app=app, path=f"naming/{app}-naming.json")),
+            "conflicts": _get(RAW.format(app=app, path="conflicts.json"))}
     with ThreadPoolExecutor(8) as pool:
         for folder in FOLDERS:
             names = [e["name"] for e in _get(LISTING.format(app=app, folder=folder))
@@ -69,12 +73,14 @@ def guide(app, fresh=False):
             cached = json.load(f)
     except (OSError, ValueError):
         cached = None
-    # A copy from before 0.9.0 has no quality sizes or naming, so it's downloaded again
-    complete = cached and all(k in cached.get("data", {}) for k in ("quality-size", "naming"))
+    # A copy from before 0.9.0 has no quality sizes or naming, and one from before 0.14.0 no conflicts, so it's
+    # downloaded again
+    complete = cached and all(k in cached.get("data", {}) for k in ("quality-size", "naming", "conflicts"))
     if complete and not fresh and time.time() - cached.get("fetched_at", 0) < CACHE_SECONDS:
         return cached["data"]
     try:
         data = download(app)
+        data["retired"] = retired(cached["data"] if cached else None, data)
     except (requests.RequestException, ValueError, KeyError, TypeError) as e:
         if cached:
             logger.warning(f"Couldn't download the TRaSH guides for {APPS[app]}, using the copy from before | {e}")
@@ -88,6 +94,17 @@ def guide(app, fresh=False):
     logger.info(f"Downloaded the TRaSH guides for {APPS[app]}: {len(data['quality-profiles'])} profiles, "
                 f"{len(data['cf'])} custom formats")
     return data
+
+
+def retired(old, new):
+    """{custom format name: what to use instead, or None} for the formats TRaSH has taken out of the guide: the known
+    ones, the ones found before, and the ones in the old download that aren't in the new one."""
+    names = {str(c.get("name", "")).lower() for c in new.get("cf") or []}
+    out = {**RETIRED, **((old or {}).get("retired") or {})}
+    for cf in (old or {}).get("cf") or []:
+        if cf.get("name") and cf["name"].lower() not in names:
+            out.setdefault(cf["name"], None)
+    return {name: instead for name, instead in out.items() if name.lower() not in names}
 
 
 def plain(html):
@@ -147,9 +164,20 @@ def chosen_groups(g, profile, groups=None):
     return [m["id"] for m in meant if m["id"] in wanted]
 
 
+def conflicts(g):
+    """[{trash_id: name}] for each set of custom formats TRaSH says not to use together, such as SDR and SDR (no
+    WEBDL)."""
+    out = []
+    for entry in (g.get("conflicts") or {}).get("custom_formats") or []:
+        if isinstance(entry, dict) and len(entry) > 1:
+            out.append({t: (v or {}).get("name") or t for t, v in entry.items()})
+    return out
+
+
 def selected_formats(g, profile, groups=None):
     """[(custom format, score)] for the profile: its own formats, then the chosen groups (TRaSH's defaults if None).
-    In a group, the formats TRaSH marks required or default are used, or all of them if it marks none."""
+    In a group, the formats TRaSH marks required or default are used, or all of them if it marks none. Of custom
+    formats TRaSH says not to use together, only the first is added."""
     formats = {c["trash_id"]: c for c in g["cf"]}
     ids = list((profile.get("formatItems") or {}).values())
     by_id = {group_id(group): group for group in g["cf-groups"]}
@@ -158,9 +186,12 @@ def selected_formats(g, profile, groups=None):
         marked = [c for c in members if is_on(c.get("required")) or is_on(c.get("default"))]
         ids += [c["trash_id"] for c in (marked or members) if c.get("trash_id")]
     score_set = profile.get("trash_score_set") or "default"
+    clashes = conflicts(g)
     out, seen = [], set()
     for trash_id in ids:
         if trash_id in seen or trash_id not in formats:
+            continue
+        if any(trash_id in c and seen.intersection(c) for c in clashes):
             continue
         seen.add(trash_id)
         scores = formats[trash_id].get("trash_scores") or {}

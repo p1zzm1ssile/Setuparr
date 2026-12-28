@@ -114,7 +114,8 @@ class SABnzbd(Fake):
             return self.answer(200, {"version": "4.5.1"})
         return self.answer(200, {"config": {
             "misc": {"complete_dir": "/data/usenet/complete", "download_dir": "/data/usenet/incomplete",
-                     "enable_tv_sorting": 0},
+                     "enable_tv_sorting": 0, "unwanted_extensions": ["exe", "lnk"], "unwanted_extensions_mode": 0,
+                     "action_on_unwanted_extensions": 2, "fail_hopeless_jobs": 1, "safe_postproc": "0"},
             "categories": [{"name": "*", "dir": ""}, {"name": "tv", "dir": "tv"}, {"name": "movies", "dir": "/data/films"}],
             "sorters": [{"name": "Series Sorting", "is_active": 1}, {"name": "Off one", "is_active": 0}]}})
 
@@ -209,6 +210,8 @@ def test_sabnzbd(servers):
     # A category folder is under the completed folder unless it's a full path; the default (*) isn't one
     assert s["categories"] == {"tv": "/data/usenet/complete/tv", "movies": "/data/films"}
     assert s["sorting"] == ["Series Sorting"]
+    assert s["unwanted"] == {"mode": "blacklist", "action": "fail", "count": 2}
+    assert s["abort_hopeless"] is True and s["verified_only"] is False
     with pytest.raises(ServiceError, match="turned down the API key"):
         client("sabnzbd", servers["sabnzbd"], password="wrong").version()
 
