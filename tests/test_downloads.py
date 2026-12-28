@@ -207,3 +207,49 @@ def test_usenet_folders_outside_the_mappings_and_relative_ones():
     found = f["SABnzbd saves downloads to a folder that isn't mapped to your shares"]
     assert found["items"] == ["Category tv: /downloads/tv"]
     assert "/data/usenet" in found["steps"][1]
+
+
+TRASH_SAB = {"unwanted": {"mode": "blacklist", "action": "fail", "count": 120}, "abort_hopeless": True,
+             "verified_only": True}
+
+
+def test_sabnzbd_set_up_like_the_trash_guide_has_nothing_to_report():
+    assert downloads.check_client("sabnzbd", "SABnzbd", qbit(**TRASH_SAB)) == []
+    # A whitelist that fails the job does the same job
+    whitelist = {**TRASH_SAB, "unwanted": {"mode": "whitelist", "action": "fail", "count": 3}}
+    assert downloads.check_client("sabnzbd", "SABnzbd", qbit(**whitelist)) == []
+
+
+def test_sabnzbd_unwanted_extensions():
+    for unwanted in ({"mode": "blacklist", "action": "off", "count": 120},
+                     {"mode": "blacklist", "action": "fail", "count": 0}):
+        f = titles(downloads.check_client("sabnzbd", "SABnzbd", qbit(**{**TRASH_SAB, "unwanted": unwanted})))
+        assert "SABnzbd downloads programs and scripts hidden in releases" in f
+    paused = {**TRASH_SAB, "unwanted": {"mode": "blacklist", "action": "pause", "count": 120}}
+    [found] = downloads.check_client("sabnzbd", "SABnzbd", qbit(**paused))
+    assert "stuck in the queue" in found["detail"]
+
+
+def test_sabnzbd_switches_that_let_broken_downloads_through():
+    s = qbit(**{**TRASH_SAB, "abort_hopeless": False, "verified_only": False})
+    found = titles(downloads.check_client("sabnzbd", "SABnzbd", s))["SABnzbd keeps going with downloads that are broken"]
+    assert found["items"] == ["Abort jobs that cannot be completed", "Post-process only verified jobs"]
+
+
+def test_failed_downloads_are_not_replaced():
+    handling = {"enableCompletedDownloadHandling": True, "autoRedownloadFailed": False}
+    f = titles(downloads.check_arr("radarr", "Radarr", arr([], handling=handling)))
+    assert "Radarr doesn't look for another release when a download fails" in f
+    # With Completed Download Handling off, that finding comes first and this one waits
+    off = {**handling, "enableCompletedDownloadHandling": False}
+    assert "Radarr doesn't look for another release when a download fails" not in titles(
+        downloads.check_arr("radarr", "Radarr", arr([], handling=off)))
+
+
+def test_usenet_clients_that_keep_their_history():
+    sab = {**entry(1, "SAB", implementation="Sabnzbd", protocol="usenet"), "removeCompletedDownloads": True,
+           "removeFailedDownloads": False}
+    qb = {**entry(2, "qBittorrent", port=8081), "removeCompletedDownloads": False, "removeFailedDownloads": False}
+    f = titles(downloads.check_arr("sonarr", "Sonarr", arr([sab, qb])))
+    # Torrents are left alone: removing them would stop seeding
+    assert f["Sonarr leaves finished usenet jobs in the download client's history"]["items"] == ["SAB"]

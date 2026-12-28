@@ -44,6 +44,30 @@ def check_arr(service, label, d, clients=None):
             "your library.",
             steps=[f"In {label}, go to Settings > Download Clients and turn on Completed Download Handling."],
             link=TRASH_DOWNLOADERS))
+    elif (d.get("handling") or {}).get("autoRedownloadFailed") is False:
+        findings.append(finding(
+            "redownload-failed", AREA, WARNING, label,
+            f"{label} doesn't look for another release when a download fails",
+            f"Redownload Failed is off, so when a download fails (missing articles, a broken archive, a fake), {label} "
+            "marks it failed and stops there. The episode or film stays missing until you search by hand.",
+            steps=[f"In {label}, go to Settings > Download Clients (Show Advanced) and, under Failed Download Handling, "
+                   "turn on Redownload Failed."],
+            link=TRASH_SABNZBD))
+
+    # TRaSH ticks both Remove boxes on each usenet client, so Sonarr and Radarr clear their own jobs from the history
+    # and see failures straight away
+    usenet = [c for c in active if str(c.get("implementation", "")).lower() in USENET
+              and (c.get("removeCompletedDownloads") is False or c.get("removeFailedDownloads") is False)]
+    if usenet:
+        findings.append(finding(
+            "usenet-remove", AREA, TIP, label,
+            f"{label} leaves finished usenet jobs in the download client's history",
+            f"Remove Completed and Remove Failed are off on these clients, so the history keeps growing. {label} only "
+            "looks at the newest jobs in it, so with a long history it can miss downloads that finished, and failed "
+            "ones aren't cleared so another release can be tried.",
+            steps=[f"In {label}, go to Settings > Download Clients, open each client below and, under Completed Download "
+                   "Handling at the bottom, tick Remove Completed and Remove Failed."],
+            items=[c["name"] for c in usenet], link=TRASH_SABNZBD))
 
     local = [c for c in active if str(field(c, "host") or "").strip().lower() in LOCAL_HOSTS]
     if local:
@@ -278,6 +302,31 @@ def check_client(service, label, s, snapshot=None):
             "to Sonarr and Radarr.",
             steps=[f"In {label}, go to Config > Sorting and turn off each sorter below."],
             items=s["sorting"], link=TRASH_SABNZBD))
+    unwanted = s.get("unwanted")
+    if unwanted and (unwanted["action"] != "fail" or (unwanted["mode"] == "blacklist" and not unwanted["count"])):
+        findings.append(finding(
+            "unwanted-extensions", AREA, TIP, label, f"{label} downloads programs and scripts hidden in releases",
+            "Fake releases often carry an .exe, a script or a shortcut instead of the video. Sonarr and Radarr ignore "
+            f"those files, but {label} still downloads them, and "
+            + ("pausing the job leaves it stuck in the queue." if unwanted["action"] == "pause" else
+               "nothing tells Sonarr or Radarr to look for another release.")
+            + " The TRaSH guide blocks a list of extensions and fails the job, so another release is tried.",
+            steps=[f"In {label}, go to Config > Switches > Queue and add TRaSH's list (on the page linked below) to "
+                   "Unwanted extensions.",
+                   "Set its mode to Blacklist, and Action when unwanted extension detected to Fail job (move to History).",
+                   "If you download games or programs with it too, give those their own category or instance instead."],
+            link=TRASH_SABNZBD))
+    risky = [name for key, name in (("abort_hopeless", "Abort jobs that cannot be completed"),
+                                    ("verified_only", "Post-process only verified jobs")) if s.get(key) is False]
+    if risky:
+        findings.append(finding(
+            "sab-switches", AREA, WARNING, label, f"{label} keeps going with downloads that are broken",
+            "With these off, a download missing too much data runs to the end instead of failing early, and jobs that "
+            "fail verification are still marked Completed. Sonarr and Radarr then try to import broken files instead "
+            "of looking for another release.",
+            steps=[f"In {label}, go to Config > Switches and turn these back on (the first is under Queue, the second "
+                   "under Post processing)."],
+            items=risky, link=TRASH_SABNZBD))
     if s.get("unpack") is False:
         findings.append(finding(
             "unpack-off", AREA, WARNING, label, f"{label} doesn't extract finished downloads",

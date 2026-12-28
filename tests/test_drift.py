@@ -163,3 +163,71 @@ def test_with_recyclarr_the_findings_point_to_it_and_have_no_fix_button():
     [found] = drift.check("radarr", "Radarr", d, GUIDE, syncer="Recyclarr")
     assert found["fix"] is None and "Recyclarr" in found["steps"][0] and "recyclarr" in found["link"]
     assert found["items"] == ["Minimum Custom Format Score is 50 here, 0 in TRaSH"]
+
+
+def test_a_profile_that_scores_two_clashing_formats():
+    from test_trash import CLASHING
+    formats = [{"id": 1, "name": "SDR"}, {"id": 2, "name": "sdr (no webdl)"}, {"id": 3, "name": "Repack"}]
+    d = {"formats": formats, "profiles": [
+        {"id": 7, "name": "My UHD", "formatItems": [{"format": 1, "score": -10000}, {"format": 2, "score": -10000}]},
+        {"id": 8, "name": "One of them", "formatItems": [{"format": 1, "score": -10000}, {"format": 2, "score": 0}]}]}
+    [found] = drift.check_clashes("radarr", "Radarr", d, CLASHING)
+    assert found["title"] == "The My UHD profile in Radarr scores custom formats that clash"
+    assert found["items"] == ["SDR (scored -10000) and sdr (no webdl) (scored -10000)"]
+    assert drift.check_clashes("radarr", "Radarr", {**d, "formats": None}, CLASHING) == []
+
+
+def test_custom_formats_trash_has_retired():
+    guide = {**GUIDE, "retired": {"Wrong Language": "Language: Not Original", "Old one": None}}
+    formats = [{"id": 1, "name": "Wrong Language"}, {"id": 2, "name": "Old one"}, {"id": 3, "name": "Repack"}]
+    d = {"formats": formats, "profiles": [{"id": 7, "name": "HD", "formatItems": [{"format": 1, "score": -10000}]}]}
+    [found] = drift.check_retired("radarr", "Radarr", d, guide)
+    assert found["severity"] == "warning"  # one of them still scores
+    assert found["items"] == ["Old one: not scored",
+                              "Wrong Language: scored in HD. TRaSH uses Language: Not Original for this now"]
+    d["profiles"] = []
+    assert drift.check_retired("radarr", "Radarr", d, guide)[0]["severity"] == "tip"
+    # Without a list from the download, the known ones are still found
+    assert len(drift.check_retired("radarr", "Radarr", d, GUIDE)[0]["items"]) == 1
+
+
+def size_guide():
+    profiles = [{**GUIDE["quality-profiles"][0]},
+                {**GUIDE["quality-profiles"][0], "trash_id": "p9", "name": "[Anime] Remux-1080p"},
+                {**GUIDE["quality-profiles"][0], "trash_id": "p8", "name": "[SQP] SQP-1 (1080p)"},
+                {**GUIDE["quality-profiles"][0], "trash_id": "p7", "name": "[SQP] SQP-3"}]
+    sizes = GUIDE["quality-size"] + [{"trash_id": "s3", "type": "sqp-streaming", "qualities": []},
+                                     {"trash_id": "s4", "type": "sqp-uhd", "qualities": []}]
+    return {**GUIDE, "quality-profiles": profiles, "quality-size": sizes}
+
+
+def test_the_sizes_compared_are_the_ones_the_profiles_in_use_are_meant_for():
+    guide = size_guide()
+    def d(*uses):
+        names = {"web": "WEB-1080p", "anime": "[Anime] Remux-1080p", "sqp1": "[SQP] SQP-1 (1080p)", "sqp": "[SQP] SQP-3"}
+        profiles = [{"id": i, "name": names[k]} for i, (k, _) in enumerate(uses)]
+        return {"profiles": profiles, "items": [{"qualityProfileId": i} for i, (_, n) in enumerate(uses) for _ in range(n)]}
+    assert drift.size_set_for("radarr", d(("web", 3), ("anime", 5)), guide) == "s2"
+    assert drift.size_set_for("radarr", d(("web", 5), ("anime", 5)), guide) == "s1"  # a tie goes to the usual sizes
+    assert drift.size_set_for("radarr", d(("sqp1", 2)), guide) == "s3"
+    assert drift.size_set_for("radarr", d(("sqp", 2), ("web", 1)), guide) == "s4"
+    assert drift.size_set_for("radarr", {"profiles": [{"id": 1, "name": "Mine"}]}, guide) == "s1"
+    # Sonarr's profiles name their sizes themselves
+    sonarr = {**guide, "quality-size": [{"trash_id": "x1", "type": "series"}, {"trash_id": "x2", "type": "anime"}],
+              "quality-profiles": [{**guide["quality-profiles"][0], "trash_quality_definition": {"anime": "x2"}}]}
+    assert drift.size_set_for("sonarr", {"profiles": [{"id": 1, "name": "WEB-1080p"}]}, sonarr) == "x2"
+
+
+def test_anime_sizes_are_compared_and_set(monkeypatch):
+    guide = size_guide()
+    monkeypatch.setattr(trash, "guide", lambda app, fresh=False: guide)
+    arr = SizesArr()
+    d = {"profiles": [{"id": 1, "name": "[Anime] Remux-1080p"}], "items": [{"qualityProfileId": 1}],
+         "formats": None, "definitions": arr.definitions}
+    [found] = [f for f in drift.check("radarr", "Radarr", d, guide) if "quality size" in f["title"]]
+    assert "anime profiles" in found["detail"] and found["fix"]["params"]["trash_id"] == "s2"
+    runner._write(runner.RESULTS_FILE, {"ran_at": 1, "findings": [found], "errors": []})
+    monkeypatch.setattr(runner, "_service", lambda key: arr)
+    monkeypatch.setattr(runner, "run_in_background", lambda: None)
+    runner.apply_fix(found["id"])
+    assert arr.definitions[0]["minSize"] == 1 and arr.definitions[0]["maxSize"] == 5

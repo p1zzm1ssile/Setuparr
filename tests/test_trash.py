@@ -173,3 +173,43 @@ def test_an_import_is_remembered_and_can_be_undone(monkeypatch):
     assert fix["title"] == "Imported a TRaSH profile" and "undo" not in fix
     assert runner.undo_fix(fix["id"]) == 'Removed "WEB-1080p" and the custom formats it added from Radarr'
     assert arr.profiles == {} and arr.formats == {}
+
+
+CLASHING = {**GUIDE,
+            "cf-groups": GUIDE["cf-groups"] + [
+                {"trash_id": "g3", "name": "SDR", "quality_profiles": {"include": {"WEB-1080p": "p1"}},
+                 "custom_formats": [{"name": "SDR", "trash_id": "cf5", "required": False},
+                                    {"name": "SDR (no WEBDL)", "trash_id": "cf6", "required": False}]}],
+            "cf": GUIDE["cf"] + [{"trash_id": "cf5", "name": "SDR", "trash_scores": {"default": -10000}},
+                                 {"trash_id": "cf6", "name": "SDR (no WEBDL)", "trash_scores": {"default": -10000}}],
+            "conflicts": {"custom_formats": [{"cf5": {"name": "SDR"}, "cf6": {"name": "SDR (no WEBDL)"}}]}}
+
+
+def test_of_custom_formats_that_clash_only_the_first_is_added():
+    names = [cf["name"] for cf, _ in trash.selected_formats(CLASHING, CLASHING["quality-profiles"][0], ["g3"])]
+    assert "SDR" in names and "SDR (no WEBDL)" not in names
+    assert trash.conflicts(CLASHING) == [{"cf5": "SDR", "cf6": "SDR (no WEBDL)"}]
+    assert trash.conflicts(GUIDE) == []
+
+
+def test_retired_custom_formats_are_remembered_across_downloads():
+    old = {"cf": [{"name": "Repack"}, {"name": "Old one"}], "retired": {"Older": None}}
+    new = {"cf": [{"name": "Repack"}, {"name": "Older"}]}
+    # A name back in the guide isn't retired any more
+    assert trash.retired(old, new) == {"Wrong Language": "Language: Not Original", "Old one": None}
+    assert trash.retired(None, {"cf": []}) == trash.RETIRED
+
+
+def test_a_cached_guide_without_conflicts_is_downloaded_again(monkeypatch, tmp_path):
+    import json
+    import time
+
+    import utils.config as config
+    monkeypatch.undo()  # the real guide(), not the fixture's
+    monkeypatch.setattr(config, "config_dir", str(tmp_path))
+    old = {"quality-profiles": [], "cf": [{"name": "Gone"}], "quality-size": [], "naming": {}}
+    (tmp_path / "trash-radarr.json").write_text(json.dumps({"fetched_at": time.time(), "data": old}))
+    monkeypatch.setattr(trash, "download", lambda app: {**old, "cf": [], "conflicts": {}})
+    data = trash.guide("radarr")
+    assert data["retired"]["Gone"] is None and "conflicts" in data
+    assert trash.guide("radarr") == data  # and kept for a day from then on

@@ -15,6 +15,12 @@ SABnzbd and NZBGet add:
 
     {"sorting": names of sorters that rename and move finished downloads (SABnzbd),
      "unpack": whether finished downloads are extracted (NZBGet), or None}
+
+SABnzbd also adds its Switches that the TRaSH guide sets:
+
+    {"unwanted": {"mode": "blacklist" or "whitelist", "action": "off", "pause" or "fail", "count": extensions listed},
+     "abort_hopeless": whether jobs that can't be completed are aborted,
+     "verified_only": whether only verified jobs are post-processed}
 """
 
 import itertools
@@ -267,7 +273,31 @@ class SABnzbd(Client):
             "no_login_networks": [],
             "sorting": sorting,
             "unpack": None,
+            "unwanted": {"mode": "whitelist" if _number(misc.get("unwanted_extensions_mode")) == 1 else "blacklist",
+                         "action": {1: "pause", 2: "fail"}.get(_number(misc.get("action_on_unwanted_extensions")), "off"),
+                         "count": len(_list(misc.get("unwanted_extensions")))},
+            "abort_hopeless": _switch(misc.get("fail_hopeless_jobs")),
+            "verified_only": _switch(misc.get("safe_postproc")),
         }
+
+
+def _number(value):
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _switch(value):
+    """A SABnzbd switch (0 or 1, sometimes as text), or None if it isn't there."""
+    number = _number(value)
+    return None if number is None else number == 1
+
+
+def _list(value):
+    if isinstance(value, list):
+        return [v for v in value if str(v).strip()]
+    return [v for v in str(value or "").replace(",", " ").split() if v.strip()]
 
 
 class NZBGet(Client):

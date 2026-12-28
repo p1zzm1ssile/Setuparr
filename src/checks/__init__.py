@@ -10,7 +10,7 @@ SEVERITY_ORDER = {PROBLEM: 0, WARNING: 1, TIP: 2}
 
 TRASH_UNRAID = "https://trash-guides.info/File-and-Folder-Structure/How-to-set-up/Unraid/"
 TRASH_HARDLINKS = "https://trash-guides.info/File-and-Folder-Structure/Hardlinks-and-Instant-Moves/"
-TRASH_SONARR_ANIME = "https://trash-guides.info/Sonarr/Sonarr-setup-quality-profiles-anime/"
+TRASH_SONARR_ANIME = "https://trash-guides.info/Sonarr/sonarr-setup-quality-profiles-anime/"
 TRASH_SONARR_NAMING = "https://trash-guides.info/Sonarr/Sonarr-recommended-naming-scheme/"
 
 

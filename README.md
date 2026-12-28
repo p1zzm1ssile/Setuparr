@@ -69,7 +69,9 @@ From the plugins and PCI IDs the terminal command sends:
 
 From Sonarr and Radarr's download client settings:
 
-- Completed Download Handling turned off, so nothing gets imported.
+- Completed Download Handling turned off, so nothing gets imported, and Redownload Failed turned off, so a failed
+  download isn't replaced by another release.
+- SABnzbd or NZBGet clients without Remove Completed and Remove Failed ticked, as the TRaSH guide sets them.
 - Download clients reached at `localhost`, which inside a container is the container itself.
 - Download clients with no category, and Sonarr and Radarr sharing one category in the same client.
 - Deluge used with a category while its Label plugin is off.
@@ -88,6 +90,8 @@ settings):
   networks let in without a password, and seeding limits that remove torrents before they're imported or seeded.
 - SABnzbd and NZBGet: Sonarr or Radarr sending downloads to a category the client doesn't have (so they land in its
   default folder), SABnzbd's sorting renaming and moving finished downloads, and NZBGet's Unpack turned off.
+- SABnzbd: no blacklist of unwanted extensions (programs and scripts in fake releases) that fails the job, and Abort
+  jobs that cannot be completed or Post-process only verified jobs turned off.
 
 ### Library (Sonarr, Radarr, Lidarr)
 
@@ -173,7 +177,8 @@ The **Profiles** page lists the TRaSH guide's quality profiles for Sonarr and Ra
 the same name to update), and each custom format with its score, marked as added, updated to TRaSH's version or
 already matching. Under **Custom format groups**, switch TRaSH's extra groups for that profile on or off, such as HDR
 boosts, release groups or other countries' streaming services; the ones TRaSH turns on by default start on, and the
-preview updates as you switch. **Import** then adds the custom formats and the profile. Nothing is deleted, scores you've given your own custom formats are kept, and each import can be undone under
+preview updates as you switch. Where TRaSH says two custom formats shouldn't be used together (such as SDR and SDR
+(no WEBDL)), only the first is added. **Import** then adds the custom formats and the profile. Nothing is deleted, scores you've given your own custom formats are kept, and each import can be undone under
 **Recent fixes** on the Dashboard. The guide's files are downloaded from GitHub at most once a day and kept in the
 config folder (`trash-sonarr.json`, `trash-radarr.json`); nothing about your setup is sent.
 
@@ -185,8 +190,12 @@ date. Shown under **TRaSH guide** on the Dashboard.
 - **Profiles that have drifted:** a profile named after a TRaSH profile whose custom formats are missing, out of date
   or scored differently, or whose minimum score, upgrades or Upgrade Until differ. **Update to TRaSH** brings it up to
   date the same way an import does, and can be undone. Profiles with your own names are never compared.
-- **Quality sizes** that differ from TRaSH's, when you use TRaSH profiles. **Use TRaSH sizes** sets them, and can be
-  undone. Sizes left at unlimited aren't counted.
+- **Quality sizes** that differ from TRaSH's, when you use TRaSH profiles. They're compared with the sizes TRaSH made
+  for the profiles most of your series or films use: anime sizes for anime profiles, and SQP-1's or the SQP UHD sizes
+  for Radarr's SQP profiles. **Use TRaSH sizes** sets them, and can be undone. Sizes left at unlimited aren't counted.
+- **Custom formats that clash:** a profile (any profile) scoring two custom formats TRaSH says to use only one of.
+- **Retired custom formats:** custom formats TRaSH has taken out of the guide, such as Wrong Language (now Language:
+  Not Original), with the replacement where there is one.
 - **Naming** that isn't one of TRaSH's formats, with the right one to paste in for the media server you've connected
   (Plex, Jellyfin or Emby). Anime naming has its own check.
 
